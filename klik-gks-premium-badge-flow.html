@@ -1,0 +1,1505 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=1600"/>
+<title>KLiK — GKS 프리미엄 인증 플로우 V1</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" rel="stylesheet">
+<style>
+  html, body { margin:0; padding:0; font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; background:#f0eee9; }
+  * { box-sizing: border-box; }
+  button { font-family: inherit; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes pop {
+    0% { transform: scale(0.5); opacity: 0; }
+    60% { transform: scale(1.08); opacity: 1; }
+    100% { transform: scale(1); }
+  }
+  .tweaks-fab {
+    position: fixed; right: 20px; bottom: 20px; z-index: 9999;
+    width: 52px; height: 52px; border-radius: 26px;
+    background: #1a1a1a; color: #fff; border: none; cursor: pointer;
+    box-shadow: 0 10px 30px rgba(0,0,0,.25); display: flex; align-items: center; justify-content: center;
+    font-size: 20px; transition: transform .15s;
+  }
+  .tweaks-fab:hover { transform: scale(1.05); }
+  .tweaks-panel {
+    position: fixed; right: 20px; bottom: 84px; width: 280px;
+    background: #fff; border-radius: 16px; padding: 16px;
+    box-shadow: 0 20px 60px rgba(0,0,0,.25), 0 0 0 1px rgba(0,0,0,.06);
+    z-index: 9999; font-size: 13px; color: #0F1626;
+  }
+  .tweaks-panel h3 { margin: 0 0 12px; font-size: 14px; font-weight: 800; letter-spacing: -0.3px; }
+  .tweaks-label { font-size: 11px; font-weight: 700; color: #8892A6; text-transform: uppercase; letter-spacing: .8px; margin-bottom: 8px; }
+  .theme-row { display: flex; gap: 8px; }
+  .theme-swatch {
+    flex: 1; height: 64px; border-radius: 10px; cursor: pointer; position: relative;
+    border: 2px solid transparent; overflow: hidden;
+    display: flex; flex-direction: column; padding: 8px; justify-content: space-between;
+    transition: transform .12s;
+  }
+  .theme-swatch:hover { transform: translateY(-1px); }
+  .theme-swatch.active { border-color: #1a1a1a; }
+  .theme-swatch .dot { width: 10px; height: 10px; border-radius: 5px; background: rgba(255,255,255,.9); }
+  .theme-swatch .name { font-size: 11px; font-weight: 800; color: #fff; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+
+<script type="text/babel">
+
+// ─── design-canvas.jsx ────────────────────────────────────────────────────────
+
+const DC = {
+  bg: '#f0eee9',
+  grid: 'rgba(0,0,0,0.06)',
+  label: 'rgba(60,50,40,0.7)',
+  title: 'rgba(40,30,20,0.85)',
+  subtitle: 'rgba(60,50,40,0.6)',
+  postitBg: '#fef4a8',
+  postitText: '#5a4a2a',
+  font: '-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif',
+};
+
+if (typeof document !== 'undefined' && !document.getElementById('dc-styles')) {
+  const s = document.createElement('style');
+  s.id = 'dc-styles';
+  s.textContent = [
+    '.dc-editable{cursor:text;outline:none;white-space:nowrap;border-radius:3px;padding:0 2px;margin:0 -2px}',
+    '.dc-editable:focus{background:#fff;box-shadow:0 0 0 1.5px #c96442}',
+    '[data-dc-slot]{transition:transform .18s cubic-bezier(.2,.7,.3,1)}',
+    '[data-dc-slot].dc-dragging{transition:none;z-index:10;pointer-events:none}',
+    '[data-dc-slot].dc-dragging .dc-card{box-shadow:0 12px 40px rgba(0,0,0,.25),0 0 0 2px #c96442;transform:scale(1.02)}',
+    '.dc-card{transition:box-shadow .15s,transform .15s}',
+    '.dc-card *{scrollbar-width:none}',
+    '.dc-card *::-webkit-scrollbar{display:none}',
+    '.dc-labelrow{display:flex;align-items:center;gap:4px;height:24px}',
+    '.dc-grip{cursor:grab;display:flex;align-items:center;padding:5px 4px;border-radius:4px;transition:background .12s}',
+    '.dc-grip:hover{background:rgba(0,0,0,.08)}',
+    '.dc-grip:active{cursor:grabbing}',
+    '.dc-labeltext{cursor:pointer;border-radius:4px;padding:3px 6px;display:flex;align-items:center;transition:background .12s}',
+    '.dc-labeltext:hover{background:rgba(0,0,0,.05)}',
+    '.dc-expand{position:absolute;bottom:100%;right:0;margin-bottom:5px;z-index:2;opacity:0;transition:opacity .12s,background .12s;',
+    '  width:22px;height:22px;border-radius:5px;border:none;cursor:pointer;padding:0;',
+    '  background:transparent;color:rgba(60,50,40,.7);display:flex;align-items:center;justify-content:center}',
+    '.dc-expand:hover{background:rgba(0,0,0,.06);color:#2a251f}',
+    '[data-dc-slot]:hover .dc-expand{opacity:1}',
+  ].join('\n');
+  document.head.appendChild(s);
+}
+
+const DCCtx = React.createContext(null);
+
+const DC_STATE_KEY = 'dc_state_gks';
+
+function DesignCanvas({ children, minScale, maxScale, style }) {
+  const [state, setState] = React.useState({ sections: {}, focus: null });
+  const [ready, setReady] = React.useState(false);
+
+  React.useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(DC_STATE_KEY) || 'null');
+      if (saved && saved.sections) setState(s => ({ ...s, sections: saved.sections }));
+    } catch (e) {}
+    setReady(true);
+  }, []);
+
+  React.useEffect(() => {
+    if (!ready) return;
+    try { localStorage.setItem(DC_STATE_KEY, JSON.stringify({ sections: state.sections })); } catch (e) {}
+  }, [state.sections, ready]);
+
+  const registry = {};
+  const sectionMeta = {};
+  const sectionOrder = [];
+  React.Children.forEach(children, (sec) => {
+    if (!sec || sec.type !== DCSection) return;
+    const sid = sec.props.id ?? sec.props.title;
+    if (!sid) return;
+    sectionOrder.push(sid);
+    const persisted = state.sections[sid] || {};
+    const srcIds = [];
+    React.Children.forEach(sec.props.children, (ab) => {
+      if (!ab || ab.type !== DCArtboard) return;
+      const aid = ab.props.id ?? ab.props.label;
+      if (!aid) return;
+      registry[`${sid}/${aid}`] = { sectionId: sid, artboard: ab };
+      srcIds.push(aid);
+    });
+    const kept = (persisted.order || []).filter((k) => srcIds.includes(k));
+    sectionMeta[sid] = {
+      title: persisted.title ?? sec.props.title,
+      subtitle: sec.props.subtitle,
+      slotIds: [...kept, ...srcIds.filter((k) => !kept.includes(k))],
+    };
+  });
+
+  const api = React.useMemo(() => ({
+    state,
+    section: (id) => state.sections[id] || {},
+    patchSection: (id, p) => setState((s) => ({
+      ...s,
+      sections: { ...s.sections, [id]: { ...s.sections[id], ...(typeof p === 'function' ? p(s.sections[id] || {}) : p) } },
+    })),
+    setFocus: (slotId) => setState((s) => ({ ...s, focus: slotId })),
+  }), [state]);
+
+  React.useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') api.setFocus(null); };
+    const onPd = (e) => {
+      const ae = document.activeElement;
+      if (ae && ae.isContentEditable && !ae.contains(e.target)) ae.blur();
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onPd, true);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onPd, true);
+    };
+  }, [api]);
+
+  return (
+    <DCCtx.Provider value={api}>
+      <DCViewport minScale={minScale} maxScale={maxScale} style={style}>{ready && children}</DCViewport>
+      {state.focus && registry[state.focus] && (
+        <DCFocusOverlay entry={registry[state.focus]} sectionMeta={sectionMeta} sectionOrder={sectionOrder} />
+      )}
+    </DCCtx.Provider>
+  );
+}
+
+function DCViewport({ children, minScale = 0.1, maxScale = 8, style = {} }) {
+  const vpRef = React.useRef(null);
+  const worldRef = React.useRef(null);
+  const tf = React.useRef({ x: 0, y: 0, scale: 1 });
+
+  const apply = React.useCallback(() => {
+    const { x, y, scale } = tf.current;
+    const el = worldRef.current;
+    if (el) el.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${scale})`;
+  }, []);
+
+  React.useEffect(() => {
+    const vp = vpRef.current;
+    if (!vp) return;
+
+    const zoomAt = (cx, cy, factor) => {
+      const r = vp.getBoundingClientRect();
+      const px = cx - r.left, py = cy - r.top;
+      const t = tf.current;
+      const next = Math.min(maxScale, Math.max(minScale, t.scale * factor));
+      const k = next / t.scale;
+      t.x = px - (px - t.x) * k;
+      t.y = py - (py - t.y) * k;
+      t.scale = next;
+      apply();
+    };
+
+    const isMouseWheel = (e) =>
+      e.deltaMode !== 0 ||
+      (e.deltaX === 0 && Number.isInteger(e.deltaY) && Math.abs(e.deltaY) >= 40);
+
+    const onWheel = (e) => {
+      e.preventDefault();
+      if (isGesturing) return;
+      if (e.ctrlKey) {
+        zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.01));
+      } else if (isMouseWheel(e)) {
+        zoomAt(e.clientX, e.clientY, Math.exp(-Math.sign(e.deltaY) * 0.18));
+      } else {
+        tf.current.x -= e.deltaX;
+        tf.current.y -= e.deltaY;
+        apply();
+      }
+    };
+
+    let gsBase = 1;
+    let isGesturing = false;
+    const onGestureStart = (e) => { e.preventDefault(); isGesturing = true; gsBase = tf.current.scale; };
+    const onGestureChange = (e) => {
+      e.preventDefault();
+      zoomAt(e.clientX, e.clientY, (gsBase * e.scale) / tf.current.scale);
+    };
+    const onGestureEnd = (e) => { e.preventDefault(); isGesturing = false; };
+
+    let drag = null;
+    const onPointerDown = (e) => {
+      const onBg = !e.target.closest('[data-dc-slot], .dc-editable');
+      if (!(e.button === 1 || (e.button === 0 && onBg))) return;
+      e.preventDefault();
+      vp.setPointerCapture(e.pointerId);
+      drag = { id: e.pointerId, lx: e.clientX, ly: e.clientY };
+      vp.style.cursor = 'grabbing';
+    };
+    const onPointerMove = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      tf.current.x += e.clientX - drag.lx;
+      tf.current.y += e.clientY - drag.ly;
+      drag.lx = e.clientX; drag.ly = e.clientY;
+      apply();
+    };
+    const onPointerUp = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      vp.releasePointerCapture(e.pointerId);
+      drag = null;
+      vp.style.cursor = '';
+    };
+
+    vp.addEventListener('wheel', onWheel, { passive: false });
+    vp.addEventListener('gesturestart', onGestureStart, { passive: false });
+    vp.addEventListener('gesturechange', onGestureChange, { passive: false });
+    vp.addEventListener('gestureend', onGestureEnd, { passive: false });
+    vp.addEventListener('pointerdown', onPointerDown);
+    vp.addEventListener('pointermove', onPointerMove);
+    vp.addEventListener('pointerup', onPointerUp);
+    vp.addEventListener('pointercancel', onPointerUp);
+    return () => {
+      vp.removeEventListener('wheel', onWheel);
+      vp.removeEventListener('gesturestart', onGestureStart);
+      vp.removeEventListener('gesturechange', onGestureChange);
+      vp.removeEventListener('gestureend', onGestureEnd);
+      vp.removeEventListener('pointerdown', onPointerDown);
+      vp.removeEventListener('pointermove', onPointerMove);
+      vp.removeEventListener('pointerup', onPointerUp);
+      vp.removeEventListener('pointercancel', onPointerUp);
+    };
+  }, [apply, minScale, maxScale]);
+
+  const gridSvg = `url("data:image/svg+xml,%3Csvg width='120' height='120' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M120 0H0v120' fill='none' stroke='${encodeURIComponent(DC.grid)}' stroke-width='1'/%3E%3C/svg%3E")`;
+  return (
+    <div ref={vpRef} className="design-canvas" style={{
+      height: '100vh', width: '100vw', background: DC.bg, overflow: 'hidden',
+      overscrollBehavior: 'none', touchAction: 'none', position: 'relative',
+      fontFamily: DC.font, boxSizing: 'border-box', ...style,
+    }}>
+      <div ref={worldRef} style={{
+        position: 'absolute', top: 0, left: 0,
+        transformOrigin: '0 0', willChange: 'transform',
+        width: 'max-content', minWidth: '100%', minHeight: '100%',
+        padding: '60px 0 80px',
+      }}>
+        <div style={{ position: 'absolute', inset: -6000, backgroundImage: gridSvg, backgroundSize: '120px 120px', pointerEvents: 'none', zIndex: -1 }} />
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function DCSection({ id, title, subtitle, children, gap = 48 }) {
+  const ctx = React.useContext(DCCtx);
+  const sid = id ?? title;
+  const all = React.Children.toArray(children);
+  const artboards = all.filter((c) => c && c.type === DCArtboard);
+  const rest = all.filter((c) => !(c && c.type === DCArtboard));
+  const srcOrder = artboards.map((a) => a.props.id ?? a.props.label);
+  const sec = (ctx && sid && ctx.section(sid)) || {};
+
+  const order = React.useMemo(() => {
+    const kept = (sec.order || []).filter((k) => srcOrder.includes(k));
+    return [...kept, ...srcOrder.filter((k) => !kept.includes(k))];
+  }, [sec.order, srcOrder.join('|')]);
+
+  const byId = Object.fromEntries(artboards.map((a) => [a.props.id ?? a.props.label, a]));
+
+  return (
+    <div data-dc-section={sid} style={{ marginBottom: 80, position: 'relative' }}>
+      <div style={{ padding: '0 60px 56px' }}>
+        <DCEditable tag="div" value={sec.title ?? title}
+          onChange={(v) => ctx && sid && ctx.patchSection(sid, { title: v })}
+          style={{ fontSize: 28, fontWeight: 600, color: DC.title, letterSpacing: -0.4, marginBottom: 6, display: 'inline-block' }} />
+        {subtitle && <div style={{ fontSize: 16, color: DC.subtitle }}>{subtitle}</div>}
+      </div>
+      <div style={{ display: 'flex', gap, padding: '0 60px', alignItems: 'flex-start', width: 'max-content' }}>
+        {order.map((k) => (
+          <DCArtboardFrame key={k} sectionId={sid} artboard={byId[k]} order={order}
+            label={(sec.labels || {})[k] ?? byId[k].props.label}
+            onRename={(v) => ctx && ctx.patchSection(sid, (x) => ({ labels: { ...x.labels, [k]: v } }))}
+            onReorder={(next) => ctx && ctx.patchSection(sid, { order: next })}
+            onFocus={() => ctx && ctx.setFocus(`${sid}/${k}`)} />
+        ))}
+      </div>
+      {rest}
+    </div>
+  );
+}
+
+function DCArtboard() { return null; }
+
+function DCArtboardFrame({ sectionId, artboard, label, order, onRename, onReorder, onFocus }) {
+  const { id: rawId, label: rawLabel, width = 260, height = 480, children, style = {} } = artboard.props;
+  const id = rawId ?? rawLabel;
+  const ref = React.useRef(null);
+
+  const onGripDown = (e) => {
+    e.preventDefault(); e.stopPropagation();
+    const me = ref.current;
+    const scale = me.getBoundingClientRect().width / me.offsetWidth || 1;
+    const peers = Array.from(document.querySelectorAll(`[data-dc-section="${sectionId}"] [data-dc-slot]`));
+    const homes = peers.map((el) => ({ el, id: el.dataset.dcSlot, x: el.getBoundingClientRect().left }));
+    const slotXs = homes.map((h) => h.x);
+    const startIdx = order.indexOf(id);
+    const startX = e.clientX;
+    let liveOrder = order.slice();
+    me.classList.add('dc-dragging');
+
+    const layout = () => {
+      for (const h of homes) {
+        if (h.id === id) continue;
+        const slot = liveOrder.indexOf(h.id);
+        h.el.style.transform = `translateX(${(slotXs[slot] - h.x) / scale}px)`;
+      }
+    };
+
+    const move = (ev) => {
+      const dx = ev.clientX - startX;
+      me.style.transform = `translateX(${dx / scale}px)`;
+      const cur = homes[startIdx].x + dx;
+      let nearest = 0, best = Infinity;
+      for (let i = 0; i < slotXs.length; i++) {
+        const d = Math.abs(slotXs[i] - cur);
+        if (d < best) { best = d; nearest = i; }
+      }
+      if (liveOrder.indexOf(id) !== nearest) {
+        liveOrder = order.filter((k) => k !== id);
+        liveOrder.splice(nearest, 0, id);
+        layout();
+      }
+    };
+
+    const up = () => {
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', up);
+      const finalSlot = liveOrder.indexOf(id);
+      me.classList.remove('dc-dragging');
+      me.style.transform = `translateX(${(slotXs[finalSlot] - homes[startIdx].x) / scale}px)`;
+      setTimeout(() => {
+        for (const h of homes) { h.el.style.transition = 'none'; h.el.style.transform = ''; }
+        if (liveOrder.join('|') !== order.join('|')) onReorder(liveOrder);
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          for (const h of homes) h.el.style.transition = '';
+        }));
+      }, 180);
+    };
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', up);
+  };
+
+  return (
+    <div ref={ref} data-dc-slot={id} style={{ position: 'relative', flexShrink: 0 }}>
+      <div className="dc-labelrow" style={{ position: 'absolute', bottom: '100%', left: -4, marginBottom: 4, color: DC.label }}>
+        <div className="dc-grip" onPointerDown={onGripDown} title="Drag to reorder">
+          <svg width="9" height="13" viewBox="0 0 9 13" fill="currentColor"><circle cx="2" cy="2" r="1.1"/><circle cx="7" cy="2" r="1.1"/><circle cx="2" cy="6.5" r="1.1"/><circle cx="7" cy="6.5" r="1.1"/><circle cx="2" cy="11" r="1.1"/><circle cx="7" cy="11" r="1.1"/></svg>
+        </div>
+        <div className="dc-labeltext" onClick={onFocus} title="Click to focus">
+          <DCEditable value={label} onChange={onRename} onClick={(e) => e.stopPropagation()}
+            style={{ fontSize: 15, fontWeight: 500, color: DC.label, lineHeight: 1 }} />
+        </div>
+      </div>
+      <button className="dc-expand" onClick={onFocus} onPointerDown={(e) => e.stopPropagation()} title="Focus">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M7 1h4v4M5 11H1V7M11 1L7.5 4.5M1 11l3.5-3.5"/></svg>
+      </button>
+      <div className="dc-card"
+        style={{ borderRadius: 2, boxShadow: '0 1px 3px rgba(0,0,0,.08),0 4px 16px rgba(0,0,0,.06)', overflow: 'hidden', width, height, background: '#fff', ...style }}>
+        {children || <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#bbb', fontSize: 13, fontFamily: DC.font }}>{id}</div>}
+      </div>
+    </div>
+  );
+}
+
+function DCEditable({ value, onChange, style, tag = 'span', onClick }) {
+  const T = tag;
+  return (
+    <T className="dc-editable" contentEditable suppressContentEditableWarning
+      onClick={onClick}
+      onPointerDown={(e) => e.stopPropagation()}
+      onBlur={(e) => onChange && onChange(e.currentTarget.textContent)}
+      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }}
+      style={style}>{value}</T>
+  );
+}
+
+function DCFocusOverlay({ entry, sectionMeta, sectionOrder }) {
+  const ctx = React.useContext(DCCtx);
+  const { sectionId, artboard } = entry;
+  const sec = ctx.section(sectionId);
+  const meta = sectionMeta[sectionId];
+  const peers = meta.slotIds;
+  const aid = artboard.props.id ?? artboard.props.label;
+  const idx = peers.indexOf(aid);
+  const secIdx = sectionOrder.indexOf(sectionId);
+
+  const go = (d) => { const n = peers[(idx + d + peers.length) % peers.length]; if (n) ctx.setFocus(`${sectionId}/${n}`); };
+  const goSection = (d) => {
+    const ns = sectionOrder[(secIdx + d + sectionOrder.length) % sectionOrder.length];
+    const first = sectionMeta[ns] && sectionMeta[ns].slotIds[0];
+    if (first) ctx.setFocus(`${ns}/${first}`);
+  };
+
+  React.useEffect(() => {
+    const k = (e) => {
+      if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }
+      if (e.key === 'ArrowRight') { e.preventDefault(); go(1); }
+      if (e.key === 'ArrowUp') { e.preventDefault(); goSection(-1); }
+      if (e.key === 'ArrowDown') { e.preventDefault(); goSection(1); }
+    };
+    document.addEventListener('keydown', k);
+    return () => document.removeEventListener('keydown', k);
+  });
+
+  const { width = 260, height = 480, children } = artboard.props;
+  const [vp, setVp] = React.useState({ w: window.innerWidth, h: window.innerHeight });
+  React.useEffect(() => {
+    const r = () => setVp({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener('resize', r);
+    return () => window.removeEventListener('resize', r);
+  }, []);
+  const scale = Math.max(0.1, Math.min((vp.w - 200) / width, (vp.h - 260) / height, 2));
+
+  const [ddOpen, setDd] = React.useState(false);
+  const Arrow = ({ dir, onClick }) => (
+    <button onClick={(e) => { e.stopPropagation(); onClick(); }}
+      style={{ position: 'absolute', top: '50%', [dir]: 28, transform: 'translateY(-50%)',
+        border: 'none', background: 'rgba(255,255,255,.08)', color: 'rgba(255,255,255,.9)',
+        width: 44, height: 44, borderRadius: 22, fontSize: 18, cursor: 'pointer',
+        display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'background .15s' }}
+      onMouseEnter={(e) => (e.currentTarget.style.background = 'rgba(255,255,255,.18)')}
+      onMouseLeave={(e) => (e.currentTarget.style.background = 'rgba(255,255,255,.08)')}>
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+        <path d={dir === 'left' ? 'M11 3L5 9l6 6' : 'M7 3l6 6-6 6'} /></svg>
+    </button>
+  );
+
+  return ReactDOM.createPortal(
+    <div onClick={() => ctx.setFocus(null)}
+      onWheel={(e) => e.preventDefault()}
+      style={{ position: 'fixed', inset: 0, zIndex: 100, background: 'rgba(24,20,16,.6)', backdropFilter: 'blur(14px)',
+        fontFamily: DC.font, color: '#fff' }}>
+      <div onClick={(e) => e.stopPropagation()}
+        style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 72, display: 'flex', alignItems: 'flex-start', padding: '16px 20px 0', gap: 16 }}>
+        <div style={{ position: 'relative' }}>
+          <button onClick={() => setDd((o) => !o)}
+            style={{ border: 'none', background: 'transparent', color: '#fff', cursor: 'pointer', padding: '6px 8px', borderRadius: 6, textAlign: 'left', fontFamily: 'inherit' }}>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ fontSize: 18, fontWeight: 600, letterSpacing: -0.3 }}>{meta.title}</span>
+              <svg width="11" height="11" viewBox="0 0 11 11" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" style={{ opacity: .7 }}><path d="M2 4l3.5 3.5L9 4"/></svg>
+            </span>
+            {meta.subtitle && <span style={{ display: 'block', fontSize: 13, opacity: .6, fontWeight: 400, marginTop: 2 }}>{meta.subtitle}</span>}
+          </button>
+          {ddOpen && (
+            <div style={{ position: 'absolute', top: '100%', left: 0, marginTop: 4, background: '#2a251f', borderRadius: 8,
+              boxShadow: '0 8px 32px rgba(0,0,0,.4)', padding: 4, minWidth: 200, zIndex: 10 }}>
+              {sectionOrder.map((sid) => (
+                <button key={sid} onClick={() => { setDd(false); const f = sectionMeta[sid].slotIds[0]; if (f) ctx.setFocus(`${sid}/${f}`); }}
+                  style={{ display: 'block', width: '100%', textAlign: 'left', border: 'none', cursor: 'pointer',
+                    background: sid === sectionId ? 'rgba(255,255,255,.1)' : 'transparent', color: '#fff',
+                    padding: '8px 12px', borderRadius: 5, fontSize: 14, fontWeight: sid === sectionId ? 600 : 400, fontFamily: 'inherit' }}>
+                  {sectionMeta[sid].title}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <div style={{ flex: 1 }} />
+        <button onClick={() => ctx.setFocus(null)}
+          onMouseEnter={(e) => (e.currentTarget.style.background = 'rgba(255,255,255,.12)')}
+          onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+          style={{ border: 'none', background: 'transparent', color: 'rgba(255,255,255,.7)', width: 32, height: 32,
+            borderRadius: 16, fontSize: 20, cursor: 'pointer', lineHeight: 1, transition: 'background .12s' }}>×</button>
+      </div>
+      <div style={{ position: 'absolute', top: 64, bottom: 56, left: 100, right: 100, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16 }}>
+        <div onClick={(e) => e.stopPropagation()} style={{ width: width * scale, height: height * scale, position: 'relative' }}>
+          <div style={{ width, height, transform: `scale(${scale})`, transformOrigin: 'top left', background: '#fff', borderRadius: 2, overflow: 'hidden',
+            boxShadow: '0 20px 80px rgba(0,0,0,.4)' }}>
+            {children || <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#bbb' }}>{aid}</div>}
+          </div>
+        </div>
+        <div onClick={(e) => e.stopPropagation()} style={{ fontSize: 14, fontWeight: 500, opacity: .85, textAlign: 'center' }}>
+          {(sec.labels || {})[aid] ?? artboard.props.label}
+          <span style={{ opacity: .5, marginLeft: 10, fontVariantNumeric: 'tabular-nums' }}>{idx + 1} / {peers.length}</span>
+        </div>
+      </div>
+      <Arrow dir="left" onClick={() => go(-1)} />
+      <Arrow dir="right" onClick={() => go(1)} />
+      <div onClick={(e) => e.stopPropagation()}
+        style={{ position: 'absolute', bottom: 20, left: '50%', transform: 'translateX(-50%)', display: 'flex', gap: 8 }}>
+        {peers.map((p, i) => (
+          <button key={p} onClick={() => ctx.setFocus(`${sectionId}/${p}`)}
+            style={{ border: 'none', padding: 0, cursor: 'pointer', width: 6, height: 6, borderRadius: 3,
+              background: i === idx ? '#fff' : 'rgba(255,255,255,.3)' }} />
+        ))}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+// ─── tokens.jsx ──────────────────────────────────────────────────────────────
+
+const KLIK_THEMES = {
+  klik: {
+    name: 'KLiK',
+    primary: '#5B3DF5', primaryDark: '#4226D6', primarySoft: '#EEEAFF', primarySofter: '#F7F5FF',
+    accent: '#FF3B6F', accentSoft: '#FFEDF2',
+    success: '#00B28A', successSoft: '#E3F7F0',
+    warn: '#F5A623', warnSoft: '#FFF5E1',
+    gksGold: '#B8831B', gksGoldSoft: '#FFF5E1',
+    bg: '#FFFFFF', surface: '#FFFFFF', surfaceAlt: '#F7F7F9',
+    ink: '#0F0F17', ink2: '#4A4A55', ink3: '#9A9AA5', ink4: '#C9C9D1',
+    line: '#EDEDF1', lineStrong: '#D7D7DE',
+  },
+  ink: {
+    name: 'Ink Premium',
+    primary: '#0A0A0A', primaryDark: '#000000', primarySoft: '#F1F1F1', primarySofter: '#F8F8F8',
+    accent: '#FF3B6F', accentSoft: '#FFEDF2',
+    success: '#00A879', successSoft: '#E3F7F0',
+    warn: '#F5A623', warnSoft: '#FFF5E1',
+    gksGold: '#B8831B', gksGoldSoft: '#FFF5E1',
+    bg: '#FFFFFF', surface: '#FFFFFF', surfaceAlt: '#F7F7F9',
+    ink: '#0A0A0A', ink2: '#4A4A55', ink3: '#9A9AA5', ink4: '#C9C9D1',
+    line: '#EDEDF1', lineStrong: '#D7D7DE',
+  },
+  mint: {
+    name: 'Mint Trust',
+    primary: '#0E9E7A', primaryDark: '#087858', primarySoft: '#E5F6F0', primarySofter: '#F2FAF7',
+    accent: '#FF3B6F', accentSoft: '#FFEDF2',
+    success: '#0E9E7A', successSoft: '#E5F6F0',
+    warn: '#F5A623', warnSoft: '#FFF5E1',
+    gksGold: '#B8831B', gksGoldSoft: '#FFF5E1',
+    bg: '#FFFFFF', surface: '#FFFFFF', surfaceAlt: '#F7F7F9',
+    ink: '#0F1626', ink2: '#4A5568', ink3: '#8892A6', ink4: '#C9CED8',
+    line: '#EDEDF1', lineStrong: '#D7D7DE',
+  },
+};
+
+const Icon = {
+  back: (c='#0F0F17') => <svg width="22" height="22" viewBox="0 0 22 22" fill="none"><path d="M14 5l-7 6 7 6" stroke={c} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>,
+  close: (c='#0F0F17', size=22) => <svg width={size} height={size} viewBox="0 0 22 22" fill="none"><path d="M6 6l10 10M16 6L6 16" stroke={c} strokeWidth="1.6" strokeLinecap="round"/></svg>,
+  more: (c='#0F0F17') => <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="4" cy="10" r="1.5" fill={c}/><circle cx="10" cy="10" r="1.5" fill={c}/><circle cx="16" cy="10" r="1.5" fill={c}/></svg>,
+  check: (c='#fff', size=14) => <svg width={size} height={size} viewBox="0 0 14 14" fill="none"><path d="M3 7.5l2.8 2.8L11 5" stroke={c} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>,
+  shield: (c='#5B3DF5', size=20) => <svg width={size} height={size} viewBox="0 0 20 20" fill="none"><path d="M10 2l7 3v5c0 4.2-3 7.4-7 8-4-.6-7-3.8-7-8V5l7-3z" stroke={c} strokeWidth="1.6" strokeLinejoin="round"/><path d="M6.5 10l2.2 2.2L13.5 7.5" stroke={c} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>,
+  upload: (c='#5B3DF5', size=22) => <svg width={size} height={size} viewBox="0 0 22 22" fill="none"><path d="M11 3v12M6 8l5-5 5 5" stroke={c} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><path d="M3 16v2a2 2 0 002 2h12a2 2 0 002-2v-2" stroke={c} strokeWidth="1.8" strokeLinecap="round"/></svg>,
+  doc: (c='#5B3DF5', size=20) => <svg width={size} height={size} viewBox="0 0 20 20" fill="none"><path d="M5 2h7l4 4v12a1 1 0 01-1 1H5a1 1 0 01-1-1V3a1 1 0 011-1z" stroke={c} strokeWidth="1.6" strokeLinejoin="round"/><path d="M12 2v4h4" stroke={c} strokeWidth="1.6" strokeLinejoin="round"/><path d="M7 11h6M7 14h4" stroke={c} strokeWidth="1.6" strokeLinecap="round"/></svg>,
+  camera: (c='#5B3DF5', size=20) => <svg width={size} height={size} viewBox="0 0 20 20" fill="none"><rect x="2" y="5" width="16" height="12" rx="2" stroke={c} strokeWidth="1.6"/><circle cx="10" cy="11" r="3.2" stroke={c} strokeWidth="1.6"/><path d="M7 5l1.3-2h3.4L13 5" stroke={c} strokeWidth="1.6" strokeLinejoin="round"/></svg>,
+  info: (c='#9A9AA5', size=16) => <svg width={size} height={size} viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6.5" stroke={c} strokeWidth="1.4"/><path d="M8 7v4M8 5v.5" stroke={c} strokeWidth="1.6" strokeLinecap="round"/></svg>,
+  badge: (size=28) => <svg width={size} height={size} viewBox="0 0 28 28" fill="none"><defs><linearGradient id={'gg'+size} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#F2C14E"/><stop offset="1" stopColor="#B8831B"/></linearGradient></defs><path d="M14 1.5l3 2.2 3.7-.3.5 3.7 3.1 2-1.2 3.5 1.2 3.5-3.1 2-.5 3.7-3.7-.3-3 2.2-3-2.2-3.7.3-.5-3.7-3.1-2L4.9 12.6 3.7 9.1l3.1-2L7.3 3.4 11 3.7 14 1.5z" fill={'url(#gg'+size+')'}/><path d="M9 14.2l3.2 3 5.8-6" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></svg>,
+  chevron: (c='#9A9AA5', size=14) => <svg width={size} height={size} viewBox="0 0 14 14" fill="none"><path d="M5 2l5 5-5 5" stroke={c} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>,
+  chevDown: (c='#9A9AA5', size=14) => <svg width={size} height={size} viewBox="0 0 14 14" fill="none"><path d="M3 5l4 4 4-4" stroke={c} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>,
+  plus: (c='#5B3DF5', size=18) => <svg width={size} height={size} viewBox="0 0 18 18" fill="none"><path d="M9 3v12M3 9h12" stroke={c} strokeWidth="2" strokeLinecap="round"/></svg>,
+  clock: (c='#5B3DF5', size=20) => <svg width={size} height={size} viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7.5" stroke={c} strokeWidth="1.6"/><path d="M10 5.5V10l3 2" stroke={c} strokeWidth="1.6" strokeLinecap="round"/></svg>,
+  sparkle: (c='#B8831B', size=16) => <svg width={size} height={size} viewBox="0 0 16 16" fill={c}><path d="M8 1l1.4 4.2L13.5 7 9.4 8.4 8 13l-1.4-4.6L2.5 7l4.1-1.8L8 1z"/></svg>,
+  alert: (c='#FF3B6F', size=20) => <svg width={size} height={size} viewBox="0 0 20 20" fill="none"><path d="M10 2L1 18h18L10 2z" stroke={c} strokeWidth="1.6" strokeLinejoin="round"/><path d="M10 8v4M10 14.5v.5" stroke={c} strokeWidth="1.8" strokeLinecap="round"/></svg>,
+  house: (size=18) => <span style={{fontSize: size}}>🏫</span>,
+  bell: (c='#0F0F17', size=18) => <svg width={size} height={size} viewBox="0 0 18 18" fill="none"><path d="M3.5 13.5h11l-1.5-2V8a4 4 0 10-8 0v3.5l-1.5 2z" stroke={c} strokeWidth="1.5" strokeLinejoin="round"/><path d="M7 15.5a2 2 0 004 0" stroke={c} strokeWidth="1.5" strokeLinecap="round"/></svg>,
+};
+
+// ─── klik-ui.jsx ─────────────────────────────────────────────────────────────
+
+function Phone({ theme, children, scrollKey, statusDark = false }) {
+  const ref = React.useRef(null);
+  React.useEffect(() => { if (ref.current) ref.current.scrollTop = 0; }, [scrollKey]);
+  return (
+    <div style={{
+      width: 390, height: 780, borderRadius: 44, overflow: 'hidden',
+      position: 'relative', background: theme.bg,
+      boxShadow: '0 30px 60px -20px rgba(15,22,38,0.25), 0 0 0 1px rgba(15,22,38,0.08)',
+      fontFamily: '"Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif',
+      color: theme.ink,
+      display: 'flex', flexDirection: 'column',
+    }}>
+      <div style={{
+        height: 44, padding: '0 24px', paddingTop: 10,
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        fontSize: 15, fontWeight: 600, color: statusDark ? '#fff' : theme.ink, flexShrink: 0,
+        background: 'transparent',
+      }}>
+        <span>10:15</span>
+        <div style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
+          <svg width="17" height="10" viewBox="0 0 17 10"><path d="M1 7h2v2H1zM5 5h2v4H5zM9 3h2v6H9zM13 1h2v8h-2z" fill={statusDark ? '#fff' : theme.ink}/></svg>
+          <svg width="15" height="10" viewBox="0 0 15 10"><path d="M7.5 2c2 0 3.8.8 5.2 2.1l1-1A9 9 0 007.5 0 9 9 0 001.3 3.1l1 1A7 7 0 017.5 2zm0 3.3c1.2 0 2.2.5 3 1.2l1-1a6 6 0 00-8 0l1 1a4 4 0 013-1.2z" fill={statusDark ? '#fff' : theme.ink}/><circle cx="7.5" cy="8.5" r="1.3" fill={statusDark ? '#fff' : theme.ink}/></svg>
+          <svg width="24" height="11" viewBox="0 0 24 11"><rect x="0.5" y="0.5" width="21" height="10" rx="2.5" stroke={statusDark ? '#fff' : theme.ink} strokeOpacity="0.4" fill="none"/><rect x="2" y="2" width="18" height="7" rx="1" fill={statusDark ? '#fff' : theme.ink}/></svg>
+        </div>
+      </div>
+      <div ref={ref} style={{ flex: 1, overflow: 'auto', position: 'relative' }}>{children}</div>
+      <div style={{ height: 28, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+        <div style={{ width: 134, height: 5, borderRadius: 3, background: statusDark ? 'rgba(255,255,255,0.7)' : 'rgba(0,0,0,0.35)' }}/>
+      </div>
+    </div>
+  );
+}
+
+function CloseBar({ theme, onClose, right }) {
+  return (
+    <div style={{
+      height: 52, padding: '0 16px',
+      display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8,
+      position: 'sticky', top: 0, zIndex: 10, background: theme.bg,
+    }}>
+      {right}
+      <button onClick={onClose} style={{
+        width: 40, height: 40, background: 'transparent', border: 'none', cursor: 'pointer',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+      }}>{Icon.close(theme.ink)}</button>
+    </div>
+  );
+}
+
+function BackBar({ theme, onBack, onClose, title, progress }) {
+  return (
+    <div style={{ background: theme.bg, position: 'sticky', top: 0, zIndex: 10 }}>
+      <div style={{ height: 52, padding: '0 8px', display: 'flex', alignItems: 'center' }}>
+        <button onClick={onBack} style={{ width: 40, height: 40, background: 'transparent', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          {Icon.back(theme.ink)}
+        </button>
+        <div style={{ flex: 1, fontSize: 15, fontWeight: 700, letterSpacing: -0.3, textAlign: 'center', marginRight: onClose ? 0 : 40 }}>{title}</div>
+        {onClose && (
+          <button onClick={onClose} style={{ width: 40, height: 40, background: 'transparent', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            {Icon.close(theme.ink)}
+          </button>
+        )}
+      </div>
+      {progress !== undefined && (
+        <div style={{ height: 3, background: theme.line }}>
+          <div style={{ height: '100%', width: `${progress}%`, background: theme.primary, transition: 'width 0.3s' }}/>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Field({ theme, label, required, value, onChange, placeholder, readOnly }) {
+  const [focus, setFocus] = React.useState(false);
+  return (
+    <div style={{ marginBottom: 24 }}>
+      <div style={{ fontSize: 13, fontWeight: 600, color: theme.ink, marginBottom: 10 }}>
+        {label}{required && <span style={{ color: theme.accent, marginLeft: 3 }}>*</span>}
+      </div>
+      <input
+        value={value || ''}
+        readOnly={readOnly}
+        onChange={e => onChange && onChange(e.target.value)}
+        onFocus={() => setFocus(true)}
+        onBlur={() => setFocus(false)}
+        placeholder={placeholder}
+        style={{
+          width: '100%', border: 'none', outline: 'none',
+          borderBottom: `1.5px solid ${focus ? theme.ink : theme.line}`,
+          padding: '6px 0 10px', fontSize: 15, fontFamily: 'inherit',
+          background: 'transparent', color: theme.ink,
+          letterSpacing: -0.2,
+        }}
+      />
+    </div>
+  );
+}
+
+function Toggle({ theme, checked, onChange, label }) {
+  return (
+    <label style={{
+      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+      padding: '10px 16px', borderRadius: 12, background: theme.surfaceAlt,
+      fontSize: 14, cursor: 'pointer',
+    }}>
+      <span style={{ color: theme.ink2, fontWeight: 500 }}>{label}</span>
+      <div
+        onClick={() => onChange(!checked)}
+        style={{
+          width: 48, height: 28, borderRadius: 14, position: 'relative',
+          background: checked ? theme.primary : theme.ink4, transition: 'background 0.2s',
+        }}>
+        <div style={{
+          position: 'absolute', top: 2, left: checked ? 22 : 2,
+          width: 24, height: 24, borderRadius: 12, background: '#fff',
+          transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
+        }}/>
+      </div>
+    </label>
+  );
+}
+
+function PrimaryButton({ theme, disabled, onClick, children, style = {} }) {
+  return (
+    <button onClick={disabled ? undefined : onClick} style={{
+      width: '100%', height: 54, borderRadius: 27, border: 'none',
+      background: disabled ? theme.line : theme.primary,
+      color: disabled ? theme.ink3 : '#fff',
+      fontSize: 16, fontWeight: 700, letterSpacing: -0.3,
+      cursor: disabled ? 'not-allowed' : 'pointer',
+      fontFamily: 'inherit',
+      ...style,
+    }}>{children}</button>
+  );
+}
+
+function SecondaryButton({ theme, onClick, children, style = {} }) {
+  return (
+    <button onClick={onClick} style={{
+      width: '100%', height: 54, borderRadius: 27,
+      background: theme.surfaceAlt, color: theme.ink,
+      border: 'none',
+      fontSize: 16, fontWeight: 600, letterSpacing: -0.3,
+      cursor: 'pointer', fontFamily: 'inherit', ...style,
+    }}>{children}</button>
+  );
+}
+
+function GhostButton({ theme, onClick, children, style = {} }) {
+  return (
+    <button onClick={onClick} style={{
+      width: '100%', height: 48, background: 'transparent', color: theme.ink2,
+      border: 'none', fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+      textDecoration: 'underline', textUnderlineOffset: 4, ...style,
+    }}>{children}</button>
+  );
+}
+
+function GKSBadge({ size = 'md', theme, animated = false }) {
+  const H = size === 'lg' ? 36 : size === 'sm' ? 22 : 28;
+  const fs = size === 'lg' ? 14 : size === 'sm' ? 10 : 12;
+  const ico = size === 'lg' ? 18 : size === 'sm' ? 12 : 14;
+  return (
+    <div style={{
+      display: 'inline-flex', alignItems: 'center', gap: 6,
+      height: H, padding: `0 ${H/2.5}px`, borderRadius: H/2,
+      background: `linear-gradient(135deg, #FFF5E1 0%, #F8E3B4 100%)`,
+      border: `1px solid ${theme.gksGold}`,
+      color: theme.gksGold, fontSize: fs, fontWeight: 800, letterSpacing: -0.2,
+      boxShadow: animated ? '0 8px 24px -6px rgba(184,131,27,0.45)' : 'none',
+    }}>
+      <svg width={ico} height={ico} viewBox="0 0 16 16" fill="none">
+        <path d="M8 1.5l1.7 3.4 3.8.6-2.7 2.6.6 3.7L8 10l-3.4 1.8.6-3.7L2.5 5.5l3.8-.6L8 1.5z" fill={theme.gksGold}/>
+        <path d="M5.2 8.4l1.8 1.6 3.3-3.4" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
+      </svg>
+      GKS PREMIUM
+    </div>
+  );
+}
+
+function GKSPendingBadge({ theme, size = 'md' }) {
+  const H = size === 'lg' ? 36 : 28;
+  const fs = size === 'lg' ? 14 : 12;
+  return (
+    <div style={{
+      display: 'inline-flex', alignItems: 'center', gap: 6,
+      height: H, padding: `0 ${H/2.5}px`, borderRadius: H/2,
+      background: theme.surfaceAlt, border: `1px dashed ${theme.ink4}`,
+      color: theme.ink3, fontSize: fs, fontWeight: 700, letterSpacing: -0.2,
+    }}>
+      <div style={{
+        width: 12, height: 12, borderRadius: 6, border: `1.5px solid ${theme.primary}`,
+        borderRightColor: 'transparent', animation: 'spin 1.2s linear infinite',
+      }}/>
+      GKS 검증 중
+    </div>
+  );
+}
+
+function UploadZone({ theme, file, onPick }) {
+  return (
+    <div style={{
+      border: `1.5px dashed ${file ? theme.primary : theme.lineStrong}`,
+      borderRadius: 16, padding: '28px 16px',
+      background: file ? theme.primarySofter : theme.surface,
+      display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10,
+      transition: 'all 0.2s',
+    }}>
+      {file ? (
+        <React.Fragment>
+          <div style={{ width: 44, height: 44, borderRadius: 12, background: theme.primary, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            {Icon.doc('#fff', 22)}
+          </div>
+          <div style={{ textAlign: 'center' }}>
+            <div style={{ fontSize: 14, fontWeight: 700, color: theme.ink }}>{file.name}</div>
+            <div style={{ fontSize: 12, color: theme.ink3, marginTop: 2 }}>{file.size}</div>
+          </div>
+          <button onClick={() => onPick(null)} style={{ fontSize: 12, color: theme.ink2, border: 'none', background: 'transparent', textDecoration: 'underline', cursor: 'pointer', padding: 0, marginTop: 4 }}>다시 선택</button>
+        </React.Fragment>
+      ) : (
+        <React.Fragment>
+          <div style={{ width: 44, height: 44, borderRadius: 12, background: theme.primarySoft, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            {Icon.upload(theme.primary, 22)}
+          </div>
+          <div style={{ textAlign: 'center' }}>
+            <div style={{ fontSize: 14, fontWeight: 700, color: theme.ink }}>장학증명서 업로드</div>
+            <div style={{ fontSize: 12, color: theme.ink3, marginTop: 4, lineHeight: 1.5 }}>PDF · JPG · PNG · 최대 10MB</div>
+          </div>
+          <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+            <button onClick={() => onPick({ name: 'GKS_장학증명서.pdf', size: '842 KB' })} style={{ height: 36, padding: '0 14px', borderRadius: 18, background: theme.primary, color: '#fff', border: 'none', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', display: 'flex', alignItems: 'center', gap: 6 }}>{Icon.doc('#fff', 14)} 파일 선택</button>
+            <button onClick={() => onPick({ name: 'IMG_0421.jpg', size: '1.2 MB' })} style={{ height: 36, padding: '0 14px', borderRadius: 18, background: theme.surfaceAlt, color: theme.ink, border: 'none', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', display: 'flex', alignItems: 'center', gap: 6 }}>{Icon.camera(theme.ink, 14)} 촬영</button>
+          </div>
+        </React.Fragment>
+      )}
+    </div>
+  );
+}
+
+function InfoCallout({ theme, children, tone = 'info' }) {
+  const bg = tone === 'warn' ? theme.warnSoft : tone === 'error' ? theme.accentSoft : theme.primarySofter;
+  const fg = tone === 'warn' ? '#8A5A00' : tone === 'error' ? theme.accent : theme.primary;
+  return (
+    <div style={{ display: 'flex', gap: 10, padding: '12px 14px', borderRadius: 12, background: bg, color: fg, fontSize: 13, lineHeight: 1.5, fontWeight: 500 }}>
+      <div style={{ flexShrink: 0, marginTop: 2 }}>{tone === 'error' ? Icon.alert(fg, 16) : Icon.info(fg, 16)}</div>
+      <div>{children}</div>
+    </div>
+  );
+}
+
+function BottomCTA({ theme, children }) {
+  return (
+    <div style={{
+      position: 'sticky', bottom: 0, padding: '12px 20px 16px',
+      background: theme.bg, display: 'flex', gap: 10, flexDirection: 'column',
+    }}>{children}</div>
+  );
+}
+
+// ─── flow.jsx ────────────────────────────────────────────────────────────────
+
+const GKS_UNIS = ['연세대학교', '고려대학교', '성균관대학교', '서울대학교', '한양대학교', 'KAIST', '이화여자대학교', '경희대학교'];
+const isGksUni = (name) => GKS_UNIS.some(u => name && name.includes(u.replace('대학교', '')) && name.length >= 3);
+
+function Flow({ theme, initialScreen = 'edu' }) {
+  const [screen, setScreen] = React.useState(initialScreen);
+  React.useEffect(() => setScreen(initialScreen), [initialScreen]);
+
+  const initEdu = () => {
+    if (initialScreen === 'eduMatched') return { school: '연세대학교', major: '', start: '', end: '', current: false, memo: '' };
+    if (initialScreen === 'eduLocked') return { school: '연세대학교', major: '컴퓨터과학', start: '2021.03', end: '2025.02', current: false, memo: '', gksLocked: true };
+    if (initialScreen === 'edu') return { school: '', major: '', start: '', end: '', current: false, memo: '' };
+    return { school: '연세대학교', major: '컴퓨터과학', start: '2021.03', end: '2025.02', current: false, memo: '' };
+  };
+  const [edu, setEdu] = React.useState(initEdu);
+  React.useEffect(() => { setEdu(initEdu()); }, [initialScreen]);
+
+  const [file, setFile] = React.useState(initialScreen === 'rejected' ? null : { name: 'GKS_장학증명서.pdf', size: '842 KB' });
+  const [agree, setAgree] = React.useState(false);
+  const [matchDismissed, setMatchDismissed] = React.useState(false);
+  const go = setScreen;
+
+  const matched = isGksUni(edu.school) && !edu.gksLocked;
+
+  if (screen === 'edu' || screen === 'eduMatched' || screen === 'eduLocked') {
+    const locked = edu.gksLocked;
+    const LockedField = ({ label, value }) => (
+      <div style={{ marginBottom: 24 }}>
+        <div style={{ fontSize: 13, fontWeight: 600, color: theme.ink, marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
+          {label}
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 7px', borderRadius: 8, background: theme.gksGoldSoft, color: theme.gksGold, fontSize: 10, fontWeight: 800, letterSpacing: 0.3 }}>
+            <svg width="9" height="9" viewBox="0 0 10 10"><path d="M2.5 4.5V3.2a2.5 2.5 0 015 0v1.3M2 4.5h6v4a.5.5 0 01-.5.5h-5a.5.5 0 01-.5-.5v-4z" stroke={theme.gksGold} strokeWidth="1.2" fill="none"/></svg>
+            GKS 자동입력
+          </span>
+        </div>
+        <div style={{
+          padding: '6px 0 10px', fontSize: 15, color: theme.ink, fontWeight: 600,
+          borderBottom: `1.5px solid ${theme.gksGold}55`, background: `linear-gradient(90deg, ${theme.gksGoldSoft}99 0%, transparent 80%)`,
+          marginLeft: -4, paddingLeft: 4, borderRadius: '2px 2px 0 0',
+        }}>
+          {value}
+        </div>
+      </div>
+    );
+
+    return (
+      <Phone theme={theme} scrollKey={screen}>
+        <CloseBar theme={theme} onClose={() => {}} />
+        <div style={{ padding: '0 24px 24px', display: 'flex', flexDirection: 'column', minHeight: 'calc(100% - 80px)' }}>
+          <h1 style={{ fontSize: 22, fontWeight: 800, letterSpacing: -0.5, margin: '0 0 22px', lineHeight: 1.35 }}>
+            학력·교육 정보 🏫를<br/>입력해 주세요
+          </h1>
+
+          {locked ? (
+            <React.Fragment>
+              <div style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '12px 14px', background: theme.primarySofter, borderRadius: 12, marginBottom: 24, border: `1px solid ${theme.primarySoft}` }}>
+                <div style={{ width: 24, height: 24, borderRadius: 12, background: theme.primarySoft, display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative', flexShrink: 0 }}>
+                  <div style={{ position: 'absolute', inset: -2, borderRadius: 14, border: `2px solid ${theme.primary}`, borderRightColor: 'transparent', animation: 'spin 1.2s linear infinite' }}/>
+                </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 12, fontWeight: 800, color: theme.primary }}>GKS 증명서 검증 중 · D-1</div>
+                  <div style={{ fontSize: 11, color: theme.ink3, marginTop: 1 }}>학교·전공·기간이 자동으로 입력됐어요</div>
+                </div>
+              </div>
+              <LockedField label="학교·기관명" value={edu.school} />
+              <LockedField label="전공·교육명" value={edu.major} />
+              <LockedField label="시작일" value={edu.start} />
+              <LockedField label="종료일" value={edu.end} />
+            </React.Fragment>
+          ) : (
+            <React.Fragment>
+              <Field theme={theme} label="학교·기관명" required value={edu.school} onChange={v => { setEdu({...edu, school: v}); setMatchDismissed(false); }} placeholder="학교·기관명을 입력해 주세요" />
+
+              {matched && !matchDismissed && (
+                <div style={{
+                  background: `linear-gradient(135deg, ${theme.gksGoldSoft} 0%, #F8E3B4 100%)`,
+                  borderRadius: 16, padding: '16px 18px', marginBottom: 24,
+                  border: `1px solid ${theme.gksGold}44`,
+                  animation: 'pop 0.4s ease-out',
+                  position: 'relative',
+                }}>
+                  <button onClick={() => setMatchDismissed(true)} style={{ position: 'absolute', top: 10, right: 10, width: 24, height: 24, borderRadius: 12, background: 'rgba(255,255,255,0.6)', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}>
+                    {Icon.close(theme.gksGold, 14)}
+                  </button>
+                  <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+                    <div style={{ flexShrink: 0, marginTop: 2 }}>{Icon.badge(36)}</div>
+                    <div style={{ flex: 1, minWidth: 0, paddingRight: 20 }}>
+                      <div style={{ fontSize: 10, fontWeight: 800, color: theme.gksGold, letterSpacing: 1.2, marginBottom: 4 }}>
+                        GKS 참여 대학 확인
+                      </div>
+                      <div style={{ fontSize: 14, fontWeight: 800, color: theme.ink, letterSpacing: -0.2, lineHeight: 1.35, marginBottom: 4 }}>
+                        GKS 장학생이신가요?
+                      </div>
+                      <div style={{ fontSize: 12, color: theme.ink2, lineHeight: 1.5, marginBottom: 12 }}>
+                        장학증명서 한 장이면 학교·전공·기간이 <b>자동 입력</b>되고, 공식 <b>프리미엄 뱃지</b>도 함께 발급돼요.
+                      </div>
+                      <button onClick={() => go('detect')} style={{
+                        height: 36, padding: '0 14px', borderRadius: 18, border: 'none',
+                        background: theme.ink, color: '#fff', fontSize: 12, fontWeight: 800,
+                        cursor: 'pointer', fontFamily: 'inherit', display: 'inline-flex', alignItems: 'center', gap: 6,
+                      }}>
+                        GKS로 자동 입력하기 {Icon.chevron('#fff', 12)}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <Field theme={theme} label="전공·교육명" required value={edu.major} onChange={v => setEdu({...edu, major: v})} placeholder="전공·교육명을 입력해 주세요" />
+              <Field theme={theme} label="시작일" required value={edu.start} onChange={v => setEdu({...edu, start: v})} placeholder="YYYY.MM" />
+              <Field theme={theme} label="종료일" required value={edu.end} onChange={v => setEdu({...edu, end: v})} placeholder="YYYY.MM" />
+            </React.Fragment>
+          )}
+
+          <div style={{ marginBottom: 24 }}>
+            <Toggle theme={theme} label="현재 수료 중이에요" checked={edu.current} onChange={c => setEdu({...edu, current: c})} />
+          </div>
+          <div style={{ marginBottom: 24 }}>
+            <div style={{ fontSize: 13, fontWeight: 600, color: theme.ink, marginBottom: 10 }}>주요내용</div>
+            <div style={{ borderBottom: `1.5px solid ${theme.line}`, paddingBottom: 4 }}>
+              <textarea value={edu.memo} onChange={e => setEdu({...edu, memo: e.target.value})}
+                placeholder="어떤 공부를 했는지 자세하게 입력해 주세요"
+                style={{ width: '100%', minHeight: 44, border: 'none', outline: 'none', resize: 'none', fontSize: 15, fontFamily: 'inherit', background: 'transparent', color: theme.ink, lineHeight: 1.5 }}
+                maxLength={2000}/>
+              <div style={{ textAlign: 'right', fontSize: 12, color: theme.ink3 }}>{edu.memo.length}/2000</div>
+            </div>
+          </div>
+
+          {!locked && !matched && edu.school && edu.school.length > 1 && (
+            <button onClick={() => go('detect')} style={{
+              background: 'none', border: 'none', padding: '6px 0', marginTop: -8, marginBottom: 16,
+              fontSize: 12, color: theme.ink3, cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit', textDecoration: 'underline', textUnderlineOffset: 3,
+            }}>
+              GKS 장학생인데 감지가 안 됐어요
+            </button>
+          )}
+
+          <div style={{ flex: 1 }} />
+          <div style={{ padding: '16px 0 0' }}>
+            <PrimaryButton theme={theme} disabled={!edu.school || !edu.major || !edu.start || !edu.end} onClick={() => go('home')}>
+              {locked ? '학력 저장하기' : '저장하기'}
+            </PrimaryButton>
+          </div>
+        </div>
+      </Phone>
+    );
+  }
+
+  if (screen === 'detect') return (
+    <Phone theme={theme} scrollKey="detect">
+      <BackBar theme={theme} onBack={() => go('eduMatched')} title="GKS 프리미엄 인증" />
+      <div style={{ padding: '16px 24px 24px' }}>
+        <div style={{ background: `linear-gradient(150deg, ${theme.gksGoldSoft} 0%, #F8E3B4 55%, #F2C14E33 100%)`, borderRadius: 24, padding: '26px 22px', border: `1px solid ${theme.gksGold}33`, marginBottom: 20 }}>
+          <div style={{ marginBottom: 14 }}>{Icon.badge(52)}</div>
+          <div style={{ fontSize: 11, fontWeight: 800, color: theme.gksGold, letterSpacing: 1.4, marginBottom: 8 }}>GKS PREMIUM 인증</div>
+          <h2 style={{ fontSize: 22, fontWeight: 800, letterSpacing: -0.5, margin: '0 0 10px', lineHeight: 1.3, color: theme.ink }}>
+            장학증명서 한 장으로<br/>학력까지 한 번에
+          </h2>
+          <p style={{ fontSize: 13, color: theme.ink2, lineHeight: 1.6, margin: 0 }}>
+            GKS 장학증명서를 업로드하면 학교·전공·기간이 <b style={{ color: theme.ink }}>자동으로 입력</b>되고, 검증 완료 시 <b style={{ color: theme.ink }}>프리미엄 뱃지</b>도 발급돼요.
+          </p>
+        </div>
+        <div style={{ marginBottom: 24 }}>
+          {[
+            { n: '01', t: '기업에 스펙 확실히 어필', d: '정부 초청 장학생 공식 검증' },
+            { n: '02', t: '이력서·프로필 상단 노출', d: '골드 GKS PREMIUM 뱃지' },
+            { n: '03', t: '채용 매칭 가산점', d: '담당자 우선 노출' },
+          ].map(b => (
+            <div key={b.n} style={{ display: 'flex', gap: 14, padding: '14px 0', borderBottom: `1px solid ${theme.line}` }}>
+              <div style={{ fontSize: 12, fontWeight: 800, color: theme.primary, width: 24, flexShrink: 0 }}>{b.n}</div>
+              <div>
+                <div style={{ fontSize: 14, fontWeight: 700, color: theme.ink }}>{b.t}</div>
+                <div style={{ fontSize: 12, color: theme.ink3, marginTop: 3 }}>{b.d}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <PrimaryButton theme={theme} onClick={() => go('upload')}>지금 인증하기</PrimaryButton>
+          <GhostButton theme={theme} onClick={() => go('home')}>나중에 할게요</GhostButton>
+        </div>
+      </div>
+    </Phone>
+  );
+
+  if (screen === 'upload') return (
+    <Phone theme={theme} scrollKey="upload">
+      <BackBar theme={theme} onBack={() => go('detect')} onClose={() => go('home')} title="GKS 프리미엄 인증" progress={33} />
+      <div style={{ padding: '20px 24px 20px' }}>
+        <h2 style={{ fontSize: 20, fontWeight: 800, letterSpacing: -0.4, margin: '0 0 8px', lineHeight: 1.35 }}>
+          장학증명서를<br/>업로드해 주세요
+        </h2>
+        <p style={{ fontSize: 13, color: theme.ink3, margin: '0 0 22px', lineHeight: 1.5 }}>
+          NIIED 또는 재학 대학에서 발급한 GKS 장학증명서 원본
+        </p>
+        <UploadZone theme={theme} file={file} onPick={setFile} />
+        <div style={{ marginTop: 22 }}>
+          <div style={{ fontSize: 13, fontWeight: 700, color: theme.ink, marginBottom: 10 }}>준비 사항</div>
+          {[
+            '이름 · 학번 · 장학기간이 모두 식별 가능',
+            '직인 또는 전자서명 포함 원본 서류',
+            '최근 1년 이내 발급 서류 권장',
+          ].map((t, i) => (
+            <div key={i} style={{ display: 'flex', gap: 10, padding: '6px 0' }}>
+              <div style={{ width: 18, height: 18, borderRadius: 9, background: theme.successSoft, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', marginTop: 1 }}>{Icon.check(theme.success, 12)}</div>
+              <span style={{ fontSize: 13, color: theme.ink2, lineHeight: 1.5 }}>{t}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+      <BottomCTA theme={theme}>
+        <PrimaryButton theme={theme} disabled={!file} onClick={() => go('confirm')}>다음</PrimaryButton>
+      </BottomCTA>
+    </Phone>
+  );
+
+  if (screen === 'confirm') return (
+    <Phone theme={theme} scrollKey="confirm">
+      <BackBar theme={theme} onBack={() => go('upload')} onClose={() => go('home')} title="GKS 프리미엄 인증" progress={66} />
+      <div style={{ padding: '20px 24px' }}>
+        <h2 style={{ fontSize: 20, fontWeight: 800, letterSpacing: -0.4, margin: '0 0 8px' }}>정보를 확인해 주세요</h2>
+        <p style={{ fontSize: 13, color: theme.ink3, margin: '0 0 22px', lineHeight: 1.5 }}>
+          업로드한 서류에서 추출한 정보예요. 서류와 다르면 검증이 지연될 수 있어요.
+        </p>
+        <div style={{ background: theme.surfaceAlt, borderRadius: 14, padding: 4 }}>
+          {[
+            { l: '영문 성명', v: 'NGUYEN VAN A' },
+            { l: '국적', v: 'Vietnam' },
+            { l: '장학 유형', v: 'GKS-U (학부)' },
+            { l: '재학 대학', v: '연세대학교' },
+            { l: '장학 기간', v: '2021.03 – 2025.02' },
+          ].map((r, i, arr) => (
+            <div key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '13px 14px', borderBottom: i < arr.length - 1 ? `1px solid ${theme.line}` : 'none', fontSize: 14 }}>
+              <span style={{ color: theme.ink3 }}>{r.l}</span>
+              <span style={{ color: theme.ink, fontWeight: 600 }}>{r.v}</span>
+            </div>
+          ))}
+        </div>
+        <div style={{ marginTop: 16 }}>
+          <InfoCallout theme={theme}>KLiK이 NIIED · 대학에 직접 확인해요. 평균 영업일 1~2일 소요됩니다.</InfoCallout>
+        </div>
+        <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', marginTop: 20, cursor: 'pointer' }}>
+          <div onClick={() => setAgree(!agree)} style={{ width: 22, height: 22, borderRadius: 6, marginTop: 1, flexShrink: 0, background: agree ? theme.primary : theme.surface, border: `1.5px solid ${agree ? theme.primary : theme.lineStrong}`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{agree && Icon.check('#fff', 14)}</div>
+          <span style={{ fontSize: 13, color: theme.ink2, lineHeight: 1.5 }}>
+            위 정보가 정확하며, KLiK이 NIIED 및 대학 측에 검증을 요청하는 것에 동의합니다.
+          </span>
+        </label>
+      </div>
+      <BottomCTA theme={theme}>
+        <PrimaryButton theme={theme} disabled={!agree} onClick={() => go('submitted')}>검증 요청하기</PrimaryButton>
+      </BottomCTA>
+    </Phone>
+  );
+
+  if (screen === 'submitted') return (
+    <Phone theme={theme} scrollKey="submitted">
+      <CloseBar theme={theme} onClose={() => go('home')} />
+      <div style={{ padding: '0 24px', textAlign: 'center' }}>
+        <div style={{ width: 96, height: 96, margin: '16px auto 22px', borderRadius: 48, background: theme.primarySoft, display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
+          <div style={{ position: 'absolute', inset: -6, borderRadius: 54, border: `3px solid ${theme.primary}`, borderRightColor: 'transparent', animation: 'spin 1.4s linear infinite' }}/>
+          {Icon.clock(theme.primary, 40)}
+        </div>
+        <h2 style={{ fontSize: 22, fontWeight: 800, letterSpacing: -0.5, margin: '0 0 10px', lineHeight: 1.3 }}>
+          검증 요청이 접수됐어요
+        </h2>
+        <p style={{ fontSize: 14, color: theme.ink2, lineHeight: 1.55, margin: '0 0 22px' }}>
+          KLiK이 NIIED · 대학에 공식 검증을 요청했어요.<br/>
+          결과는 앱 푸시와 이메일로 알려드릴게요.
+        </p>
+        <div style={{ background: theme.primarySofter, borderRadius: 16, padding: 18, textAlign: 'left', marginBottom: 18, border: `1px solid ${theme.primarySoft}` }}>
+          <div style={{ fontSize: 12, color: theme.primary, fontWeight: 800, letterSpacing: 0.8, marginBottom: 6 }}>EXPECTED</div>
+          <div style={{ fontSize: 22, fontWeight: 800, letterSpacing: -0.4, color: theme.ink }}>4월 24일 (수) 오전</div>
+          <div style={{ fontSize: 12, color: theme.ink3, marginTop: 4 }}>영업일 기준 약 1~2일 소요</div>
+        </div>
+        <div style={{ background: theme.surfaceAlt, borderRadius: 14, padding: '14px 16px', textAlign: 'left', marginBottom: 24 }}>
+          <div style={{ fontSize: 12, color: theme.ink3, marginBottom: 6, fontWeight: 700 }}>알림 받는 방법</div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', fontSize: 13 }}>
+            <span style={{ color: theme.ink }}>앱 푸시 알림</span><span style={{ color: theme.success, fontWeight: 700 }}>ON</span>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', fontSize: 13 }}>
+            <span style={{ color: theme.ink }}>이메일 (ng***@yonsei.ac.kr)</span><span style={{ color: theme.success, fontWeight: 700 }}>ON</span>
+          </div>
+        </div>
+      </div>
+      <BottomCTA theme={theme}>
+        <PrimaryButton theme={theme} onClick={() => go('home')}>홈으로 이동</PrimaryButton>
+        <GhostButton theme={theme} onClick={() => go('status')}>진행 상황 자세히 보기</GhostButton>
+      </BottomCTA>
+    </Phone>
+  );
+
+  const LockScreen = ({ notifications }) => (
+    <Phone theme={theme} scrollKey={screen} statusDark>
+      <div style={{
+        position: 'absolute', inset: 0,
+        background: 'linear-gradient(160deg, #1a1330 0%, #2d1f58 50%, #1a1330 100%)',
+        display: 'flex', flexDirection: 'column', alignItems: 'center',
+        paddingTop: 70, color: '#fff',
+      }}>
+        <div style={{ fontSize: 72, fontWeight: 200, letterSpacing: -2, lineHeight: 1 }}>10:15</div>
+        <div style={{ fontSize: 17, fontWeight: 500, opacity: 0.9, marginTop: 6 }}>4월 24일 수요일</div>
+        <div style={{ marginTop: 46, width: '100%', padding: '0 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {notifications.map((n, i) => (
+            <div key={i} style={{
+              background: 'rgba(255,255,255,0.12)', backdropFilter: 'blur(20px)',
+              WebkitBackdropFilter: 'blur(20px)', borderRadius: 18, padding: '12px 14px',
+              border: '1px solid rgba(255,255,255,0.08)', display: 'flex', gap: 10, alignItems: 'flex-start',
+              boxShadow: '0 8px 24px rgba(0,0,0,0.25)',
+            }}>
+              <div style={{ width: 38, height: 38, borderRadius: 9, flexShrink: 0, background: n.iconBg || `linear-gradient(135deg, ${theme.primary}, ${theme.primaryDark})`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{n.icon}</div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 2 }}>
+                  <span style={{ fontSize: 13, fontWeight: 700 }}>KLiK</span>
+                  <span style={{ fontSize: 12, opacity: 0.7 }}>{n.time}</span>
+                </div>
+                <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 2, letterSpacing: -0.2 }}>{n.title}</div>
+                <div style={{ fontSize: 13, opacity: 0.85, lineHeight: 1.45 }}>{n.body}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </Phone>
+  );
+
+  if (screen === 'pushSubmitted') return <LockScreen notifications={[{
+    time: '방금 전', icon: Icon.clock('#fff', 20),
+    title: '검증 요청이 접수됐어요',
+    body: '예상 완료: 4월 24일 (수). 결과를 앱 푸시로 알려드릴게요.',
+  }]}/>;
+
+  if (screen === 'pushApproved') return <LockScreen notifications={[{
+    time: '지금', iconBg: 'linear-gradient(135deg, #F2C14E, #B8831B)', icon: Icon.badge(22),
+    title: 'GKS 프리미엄 뱃지가 발급됐어요 🎉',
+    body: '이력서와 프로필에 뱃지가 자동 노출됐어요. 탭해서 확인해 보세요.',
+  }]}/>;
+
+  if (screen === 'pushRejected') return <LockScreen notifications={[{
+    time: '지금', iconBg: `linear-gradient(135deg, ${theme.accent}, #C91E46)`, icon: Icon.alert('#fff', 20),
+    title: '서류 재제출이 필요해요',
+    body: '장학기간 정보가 식별되지 않았어요. 자세한 사유 확인 후 재제출해 주세요.',
+  }]}/>;
+
+  if (screen === 'home') return (
+    <Phone theme={theme} scrollKey="home">
+      <div style={{ padding: '16px 20px 8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ fontSize: 22, fontWeight: 800, letterSpacing: -0.4, color: theme.primary }}>KLiK</div>
+        <button style={{ background: 'none', border: 'none', padding: 6, cursor: 'pointer', position: 'relative' }}>
+          {Icon.bell(theme.ink, 20)}
+          <div style={{ position: 'absolute', top: 4, right: 4, width: 7, height: 7, borderRadius: 4, background: theme.accent, border: `1.5px solid ${theme.bg}` }}/>
+        </button>
+      </div>
+      <div style={{ padding: '8px 20px 0' }}>
+        <div onClick={() => go('status')} style={{ background: theme.primarySofter, borderRadius: 18, padding: 18, border: `1px solid ${theme.primarySoft}`, cursor: 'pointer', position: 'relative', overflow: 'hidden' }}>
+          <div style={{ position: 'absolute', top: 0, left: 0, height: 3, width: '45%', background: theme.primary }}/>
+          <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+            <div style={{ width: 44, height: 44, borderRadius: 22, position: 'relative', background: theme.primarySoft, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <div style={{ position: 'absolute', inset: -3, borderRadius: 26, border: `2.5px solid ${theme.primary}`, borderRightColor: 'transparent', animation: 'spin 1.2s linear infinite' }}/>
+              {Icon.clock(theme.primary, 20)}
+            </div>
+            <div style={{ flex: 1 }}>
+              <div style={{ fontSize: 11, fontWeight: 800, color: theme.primary, letterSpacing: 0.8, marginBottom: 2 }}>IN PROGRESS</div>
+              <div style={{ fontSize: 14, fontWeight: 800, color: theme.ink, letterSpacing: -0.2 }}>GKS 프리미엄 인증</div>
+              <div style={{ fontSize: 12, color: theme.ink3, marginTop: 3 }}>
+                <b style={{ color: theme.ink2 }}>D-1</b> · 예상 완료 4월 24일 (수) 오전
+              </div>
+            </div>
+            <div>{Icon.chevron(theme.ink3)}</div>
+          </div>
+        </div>
+      </div>
+      <div style={{ padding: '20px 20px 0' }}>
+        <div style={{ fontSize: 16, fontWeight: 800, letterSpacing: -0.3, marginBottom: 12 }}>맞춤 채용 공고</div>
+        {[
+          { co: '네이버', role: '백엔드 개발 · 신입', tag: '외국인 환영' },
+          { co: '카카오', role: 'ML Engineer · 신입', tag: '비자 지원' },
+          { co: '토스', role: '서버 개발자', tag: 'TOPIK 4급+' },
+        ].map((j, i) => (
+          <div key={i} style={{ padding: '14px 16px', background: theme.surface, border: `1px solid ${theme.line}`, borderRadius: 12, marginBottom: 8 }}>
+            <div style={{ fontSize: 12, color: theme.ink3, marginBottom: 4, fontWeight: 600 }}>{j.co}</div>
+            <div style={{ fontSize: 14, fontWeight: 700, color: theme.ink, marginBottom: 6 }}>{j.role}</div>
+            <div style={{ display: 'inline-block', fontSize: 11, fontWeight: 700, color: theme.primary, background: theme.primarySoft, padding: '3px 8px', borderRadius: 10 }}>{j.tag}</div>
+          </div>
+        ))}
+      </div>
+      <div style={{ position: 'sticky', bottom: 0, background: theme.bg, borderTop: `1px solid ${theme.line}`, display: 'flex', justifyContent: 'space-around', padding: '8px 0 2px', marginTop: 20 }}>
+        {['홈', '채용', '이력서', 'MY'].map((t, i) => (
+          <div key={t} style={{ flex: 1, textAlign: 'center', fontSize: 11, fontWeight: 700, color: i === 0 ? theme.primary : theme.ink3, padding: '6px 0' }}>
+            <div style={{ width: 22, height: 22, borderRadius: 6, margin: '0 auto 4px', background: i === 0 ? theme.primarySoft : theme.surfaceAlt }}/>
+            {t}
+          </div>
+        ))}
+      </div>
+    </Phone>
+  );
+
+  if (screen === 'status') return (
+    <Phone theme={theme} scrollKey="status">
+      <BackBar theme={theme} onBack={() => go('home')} title="GKS 프리미엄 인증" />
+      <div style={{ padding: '12px 24px 20px' }}>
+        <div style={{ background: `linear-gradient(135deg, ${theme.primarySofter}, #fff)`, border: `1px solid ${theme.primarySoft}`, borderRadius: 18, padding: 20, marginBottom: 20, textAlign: 'center' }}>
+          <div style={{ fontSize: 11, fontWeight: 800, color: theme.primary, letterSpacing: 1 }}>검증 진행 중</div>
+          <div style={{ fontSize: 28, fontWeight: 800, letterSpacing: -0.6, margin: '8px 0 6px', color: theme.ink }}>D-1</div>
+          <div style={{ fontSize: 13, color: theme.ink2 }}>예상 완료 <b>4월 24일 (수) 오전</b></div>
+          <div style={{ height: 6, background: theme.line, borderRadius: 3, margin: '16px 0 0', overflow: 'hidden' }}>
+            <div style={{ height: '100%', width: '60%', background: theme.primary }}/>
+          </div>
+        </div>
+        <div style={{ fontSize: 13, fontWeight: 700, color: theme.ink, marginBottom: 12 }}>진행 단계</div>
+        <div style={{ position: 'relative' }}>
+          {[
+            { t: '서류 접수', s: 'done', time: '4/23 10:15', d: '서류가 정상 접수됐어요' },
+            { t: 'KLiK 공식 검증', s: 'active', time: '진행 중', d: 'NIIED · 연세대에 확인 요청을 보냈어요' },
+            { t: '뱃지 발급', s: 'wait', time: '대기', d: '검증 완료 후 자동 발급돼요' },
+          ].map((r, i, arr) => (
+            <div key={i} style={{ display: 'flex', gap: 14, paddingBottom: i < arr.length - 1 ? 20 : 0, position: 'relative' }}>
+              {i < arr.length - 1 && (
+                <div style={{ position: 'absolute', left: 13, top: 28, bottom: 0, width: 2, background: r.s === 'done' ? theme.success : theme.line }}/>
+              )}
+              <div style={{ width: 28, height: 28, borderRadius: 14, flexShrink: 0, zIndex: 1, background: r.s === 'done' ? theme.success : r.s === 'active' ? theme.primary : theme.surfaceAlt, color: r.s === 'wait' ? theme.ink3 : '#fff', border: r.s === 'wait' ? `1.5px solid ${theme.line}` : 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 800, boxShadow: r.s === 'active' ? `0 0 0 4px ${theme.primarySoft}` : 'none' }}>
+                {r.s === 'done' ? Icon.check('#fff', 14) : (i+1)}
+              </div>
+              <div style={{ flex: 1, paddingTop: 2 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 3 }}>
+                  <span style={{ fontSize: 14, fontWeight: 700, color: r.s === 'wait' ? theme.ink3 : theme.ink }}>{r.t}</span>
+                  <span style={{ fontSize: 11, color: theme.ink3 }}>{r.time}</span>
+                </div>
+                <div style={{ fontSize: 12, color: theme.ink3, lineHeight: 1.5 }}>{r.d}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+        <div style={{ marginTop: 24, padding: 14, background: theme.surfaceAlt, borderRadius: 12 }}>
+          <div style={{ fontSize: 12, color: theme.ink3, marginBottom: 6 }}>제출한 서류</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            {Icon.doc(theme.primary, 18)}
+            <span style={{ fontSize: 13, color: theme.ink, fontWeight: 600, flex: 1 }}>GKS_장학증명서.pdf</span>
+            <span style={{ fontSize: 11, color: theme.ink3 }}>842 KB</span>
+          </div>
+        </div>
+        <div style={{ marginTop: 20, display: 'flex', gap: 8 }}>
+          <button style={{ flex: 1, height: 44, borderRadius: 22, background: theme.surfaceAlt, border: 'none', fontSize: 13, fontWeight: 700, color: theme.ink, cursor: 'pointer', fontFamily: 'inherit' }}>문의하기</button>
+          <button style={{ flex: 1, height: 44, borderRadius: 22, background: theme.surfaceAlt, border: 'none', fontSize: 13, fontWeight: 700, color: theme.ink, cursor: 'pointer', fontFamily: 'inherit' }}>알림 설정</button>
+        </div>
+      </div>
+    </Phone>
+  );
+
+  if (screen === 'verified') return (
+    <Phone theme={theme} scrollKey="verified">
+      <CloseBar theme={theme} onClose={() => go('home')} />
+      <div style={{ padding: '0 24px 20px', textAlign: 'center', background: `linear-gradient(180deg, ${theme.gksGoldSoft} 0%, ${theme.bg} 260px)`, minHeight: 'calc(100% - 80px)', display: 'flex', flexDirection: 'column' }}>
+        <div style={{ marginTop: 14, marginBottom: 22, animation: 'pop 0.6s ease-out' }}>{Icon.badge(104)}</div>
+        <div style={{ fontSize: 11, fontWeight: 800, color: theme.gksGold, letterSpacing: 1.6, marginBottom: 10 }}>VERIFIED BY KLiK</div>
+        <h2 style={{ fontSize: 26, fontWeight: 800, letterSpacing: -0.6, margin: '0 0 10px', lineHeight: 1.25, color: theme.ink }}>
+          GKS 프리미엄 뱃지를<br/>받았어요 🎉
+        </h2>
+        <p style={{ fontSize: 14, color: theme.ink2, lineHeight: 1.55, margin: '0 0 24px' }}>
+          이력서와 프로필에 자동으로 노출돼요.<br/>기업에 확실하게 어필해 보세요.
+        </p>
+        <div style={{ background: theme.surface, borderRadius: 18, border: `1px solid ${theme.gksGold}`, padding: 18, textAlign: 'left', boxShadow: '0 20px 40px -20px rgba(184,131,27,0.4)', marginBottom: 14 }}>
+          <div style={{ fontSize: 11, color: theme.ink3, marginBottom: 10, letterSpacing: 0.6, fontWeight: 700 }}>내 프로필 미리보기</div>
+          <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+            <div style={{ width: 48, height: 48, borderRadius: 24, background: `linear-gradient(135deg, ${theme.primary}, ${theme.primaryDark})`, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 800, fontSize: 16 }}>NA</div>
+            <div style={{ flex: 1 }}>
+              <div style={{ fontSize: 15, fontWeight: 800 }}>Nguyen Van A</div>
+              <div style={{ fontSize: 12, color: theme.ink3, marginTop: 2 }}>연세대 · 컴퓨터과학</div>
+            </div>
+          </div>
+          <div style={{ marginTop: 12 }}><GKSBadge theme={theme} animated /></div>
+        </div>
+        <div style={{ flex: 1 }}/>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 20 }}>
+          <PrimaryButton theme={theme} onClick={() => go('home')}>내 프로필 보기</PrimaryButton>
+          <GhostButton theme={theme} onClick={() => go('home')}>홈으로</GhostButton>
+        </div>
+      </div>
+    </Phone>
+  );
+
+  if (screen === 'rejected') return (
+    <Phone theme={theme} scrollKey="rejected">
+      <BackBar theme={theme} onBack={() => go('home')} title="GKS 프리미엄 인증" />
+      <div style={{ padding: '8px 24px 20px' }}>
+        <div style={{ background: theme.accentSoft, borderRadius: 18, padding: '20px', border: `1px solid ${theme.accent}33`, marginBottom: 18 }}>
+          <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 12 }}>
+            <div style={{ width: 40, height: 40, borderRadius: 20, background: theme.accent, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{Icon.alert('#fff', 20)}</div>
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 800, color: theme.accent, letterSpacing: 1.2 }}>재제출 필요</div>
+              <div style={{ fontSize: 16, fontWeight: 800, color: theme.ink, marginTop: 3 }}>서류를 다시 제출해 주세요</div>
+            </div>
+          </div>
+          <p style={{ fontSize: 13, color: theme.ink2, lineHeight: 1.55, margin: 0 }}>
+            검증 과정에서 다음 문제가 발견됐어요. 사유를 확인하고 올바른 서류로 다시 제출해 주세요.
+          </p>
+        </div>
+        <div style={{ fontSize: 13, fontWeight: 700, color: theme.ink, marginBottom: 10 }}>반려 사유</div>
+        <div style={{ background: theme.surfaceAlt, borderRadius: 14, overflow: 'hidden', marginBottom: 18 }}>
+          {[
+            { t: '장학기간 식별 불가', d: '서류에서 장학 시작/종료일이 명확히 보이지 않아요.' },
+            { t: '직인 누락', d: 'NIIED 또는 대학 직인/전자서명이 확인되지 않아요.' },
+          ].map((r, i, arr) => (
+            <div key={i} style={{ padding: '14px 16px', borderBottom: i < arr.length - 1 ? `1px solid ${theme.line}` : 'none' }}>
+              <div style={{ fontSize: 14, fontWeight: 700, color: theme.accent, marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span style={{ width: 5, height: 5, borderRadius: 3, background: theme.accent }}/>{r.t}
+              </div>
+              <div style={{ fontSize: 13, color: theme.ink2, lineHeight: 1.55 }}>{r.d}</div>
+            </div>
+          ))}
+        </div>
+        <div style={{ fontSize: 13, fontWeight: 700, color: theme.ink, marginBottom: 10 }}>다시 제출할 서류</div>
+        <UploadZone theme={theme} file={file} onPick={setFile} />
+        <div style={{ marginTop: 16 }}>
+          <InfoCallout theme={theme} tone="warn">재제출은 무료이며, 평균 1~2영업일 내 결과를 알려드려요.</InfoCallout>
+        </div>
+      </div>
+      <BottomCTA theme={theme}>
+        <PrimaryButton theme={theme} disabled={!file} onClick={() => go('submitted')}>재제출하기</PrimaryButton>
+        <GhostButton theme={theme} onClick={() => go('home')}>나중에 할게요</GhostButton>
+      </BottomCTA>
+    </Phone>
+  );
+
+  return null;
+}
+
+// ─── App ─────────────────────────────────────────────────────────────────────
+
+function App() {
+  const [themeKey, setThemeKey] = React.useState(() => {
+    try { return localStorage.getItem('klik.theme') || 'ink'; } catch(e) { return 'ink'; }
+  });
+  const [panelOpen, setPanelOpen] = React.useState(false);
+
+  const theme = KLIK_THEMES[themeKey] || KLIK_THEMES.klik;
+
+  const chooseTheme = (k) => {
+    setThemeKey(k);
+    try { localStorage.setItem('klik.theme', k); } catch(e) {}
+  };
+
+  const intro = (
+    <div style={{
+      padding: '32px 36px', background: '#f0eee9',
+      borderBottom: '1px solid rgba(0,0,0,0.07)',
+      fontFamily: '"Pretendard", system-ui',
+    }}>
+      <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: 1.8, color: '#8a6b2e', marginBottom: 10 }}>
+        KLiK × GKS · V1 · FULL FLOW
+      </div>
+      <div style={{ fontSize: 28, fontWeight: 800, letterSpacing: -0.8, color: '#1a1a1a', marginBottom: 6, lineHeight: 1.2 }}>
+        GKS 프리미엄 뱃지 — 학력 입력부터 뱃지 발급까지
+      </div>
+      <div style={{ fontSize: 14, color: '#4a4a4a', lineHeight: 1.6, maxWidth: 900 }}>
+        학력·교육 정보 입력 화면을 시작점으로, GKS 자동 감지 → 서류 업로드 → 제출 → 대기(푸시·홈 카드·진행 상세) → 결과(승인 / 반려·재제출)까지
+        전체 플로우를 담았어요. 각 프레임을 클릭해 상호작용할 수 있고, 더블클릭으로 풀스크린 포커스, 드래그로 순서 변경이 가능해요.
+      </div>
+    </div>
+  );
+
+  return (
+    <div>
+      {intro}
+      <DesignCanvas>
+        <DCSection id="entry" title="1. 진입 & 인증 플로우" subtitle="학력 입력 → GKS 감지 → 서류 업로드 → 제출">
+          <DCArtboard id="edu" label="1. 학력·교육 정보 입력 (시작점)" width={390} height={780}>
+            <Flow theme={theme} initialScreen="edu" />
+          </DCArtboard>
+          <DCArtboard id="detect" label="2. GKS 프리미엄 인증 안내" width={390} height={780}>
+            <Flow theme={theme} initialScreen="detect" />
+          </DCArtboard>
+          <DCArtboard id="upload" label="3. 장학증명서 업로드" width={390} height={780}>
+            <Flow theme={theme} initialScreen="upload" />
+          </DCArtboard>
+          <DCArtboard id="confirm" label="4. 정보 확인 · 검증 요청" width={390} height={780}>
+            <Flow theme={theme} initialScreen="confirm" />
+          </DCArtboard>
+          <DCArtboard id="submitted" label="5. 제출 완료 · ETA 안내" width={390} height={780}>
+            <Flow theme={theme} initialScreen="submitted" />
+          </DCArtboard>
+        </DCSection>
+
+        <DCSection id="wait" title="2. 대기 중 상태 확인" subtitle="제출 후 1~2일 동안 '어디서 확인하지?' 문제 해결">
+          <DCArtboard id="pushSubmitted" label="6. 잠금화면 푸시 · 접수 완료" width={390} height={780}>
+            <Flow theme={theme} initialScreen="pushSubmitted" />
+          </DCArtboard>
+          <DCArtboard id="home" label="7. 홈 상단 상태 카드 (재진입 즉시 노출)" width={390} height={780}>
+            <Flow theme={theme} initialScreen="home" />
+          </DCArtboard>
+          <DCArtboard id="status" label="8. 진행 상세 · 타임라인" width={390} height={780}>
+            <Flow theme={theme} initialScreen="status" />
+          </DCArtboard>
+        </DCSection>
+
+        <DCSection id="approved" title="3-A. 승인 결과" subtitle="뱃지 자동 노출 → 프로필/이력서 어필 완료">
+          <DCArtboard id="pushApproved" label="9. 잠금화면 푸시 · 승인" width={390} height={780}>
+            <Flow theme={theme} initialScreen="pushApproved" />
+          </DCArtboard>
+          <DCArtboard id="verified" label="10. GKS 프리미엄 뱃지 발급" width={390} height={780}>
+            <Flow theme={theme} initialScreen="verified" />
+          </DCArtboard>
+        </DCSection>
+
+        <DCSection id="rejected" title="3-B. 반려 / 재제출" subtitle="왜 안됐는지 명확하게 · 바로 다시 올리기">
+          <DCArtboard id="pushRejected" label="9. 잠금화면 푸시 · 반려" width={390} height={780}>
+            <Flow theme={theme} initialScreen="pushRejected" />
+          </DCArtboard>
+          <DCArtboard id="rejectedScreen" label="10. 반려 사유 · 재제출" width={390} height={780}>
+            <Flow theme={theme} initialScreen="rejected" />
+          </DCArtboard>
+        </DCSection>
+      </DesignCanvas>
+
+      {/* Theme switcher FAB */}
+      <button className="tweaks-fab" onClick={() => setPanelOpen(p => !p)} title="테마 변경">⚙</button>
+      {panelOpen && (
+        <div className="tweaks-panel">
+          <h3>컬러 테마</h3>
+          <div className="tweaks-label">테마 선택</div>
+          <div className="theme-row">
+            {Object.entries(KLIK_THEMES).map(([k, v]) => (
+              <div key={k}
+                className={'theme-swatch' + (themeKey === k ? ' active' : '')}
+                style={{ background: `linear-gradient(135deg, ${v.primary}, ${v.primaryDark})` }}
+                onClick={() => chooseTheme(k)}>
+                <div className="dot" style={{ background: v.gksGold }}/>
+                <div className="name">{v.name}</div>
+              </div>
+            ))}
+          </div>
+          <div style={{ fontSize: 11, color: '#8892A6', marginTop: 12, lineHeight: 1.5 }}>
+            KLiK 보라색 Primary <b>KLiK</b>, 블랙 프리미엄 <b>Ink</b>, 민트 트러스트 <b>Mint</b>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const root = ReactDOM.createRoot(document.getElementById('root'));
+root.render(<App/>);
+</script>
+</body>
+</html>
