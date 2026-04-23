@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8"/>
-<meta name="viewport" content="width=1600"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>KLiK — GKS 프리미엄 인증 플로우 V1</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" rel="stylesheet">
@@ -43,6 +43,59 @@
   .theme-swatch.active { border-color: #1a1a1a; }
   .theme-swatch .dot { width: 10px; height: 10px; border-radius: 5px; background: rgba(255,255,255,.9); }
   .theme-swatch .name { font-size: 11px; font-weight: 800; color: #fff; }
+
+  /* Grid layout */
+  .flow-page { max-width: 1400px; margin: 0 auto; padding: 0 20px 80px; }
+  .flow-header { padding: 32px 0 24px; border-bottom: 1px solid rgba(0,0,0,0.07); margin-bottom: 40px; }
+  .flow-header .eyebrow { font-size: 11px; font-weight: 800; letter-spacing: 1.8px; color: #8a6b2e; margin-bottom: 8px; }
+  .flow-header h1 { font-size: 22px; font-weight: 800; letter-spacing: -0.5px; color: #1a1a1a; margin-bottom: 6px; }
+  .flow-header p { font-size: 13px; color: #6b6b6b; line-height: 1.6; }
+
+  .flow-section { margin-bottom: 48px; }
+  .flow-section-title { display: flex; align-items: baseline; gap: 10px; margin-bottom: 20px; }
+  .flow-section-title .step { font-size: 10px; font-weight: 800; color: #B8831B; letter-spacing: 1.2px; }
+  .flow-section-title .name { font-size: 16px; font-weight: 800; letter-spacing: -0.3px; color: #1a1a1a; }
+  .flow-section-title .sub { font-size: 12px; color: #8a8070; }
+
+  .flow-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 20px; }
+
+  .phone-card { display: flex; flex-direction: column; gap: 10px; cursor: pointer; }
+  .phone-card:hover .phone-preview { box-shadow: 0 12px 40px rgba(0,0,0,0.22); transform: translateY(-3px); }
+  .phone-preview {
+    width: 100%; aspect-ratio: 390/780;
+    border-radius: 24px; overflow: hidden; position: relative;
+    box-shadow: 0 6px 24px rgba(0,0,0,0.14);
+    background: #fff;
+    transition: box-shadow .2s, transform .2s;
+  }
+  .phone-preview-inner {
+    position: absolute; top: 0; left: 0;
+    width: 390px; height: 780px;
+    transform-origin: top left;
+    pointer-events: none;
+  }
+  .phone-card-label { font-size: 11px; font-weight: 600; color: #5a5248; line-height: 1.4; padding: 0 2px; }
+
+  /* Fullscreen modal */
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+    z-index: 10000; display: flex; align-items: center; justify-content: center;
+    backdrop-filter: blur(4px);
+    animation: fadeIn .15s ease;
+  }
+  @keyframes fadeIn { from { opacity: 0 } to { opacity: 1 } }
+  .modal-phone { position: relative; border-radius: 40px; overflow: hidden; box-shadow: 0 24px 80px rgba(0,0,0,0.5); }
+  .modal-close {
+    position: absolute; top: -14px; right: -14px;
+    width: 36px; height: 36px; border-radius: 18px;
+    background: #fff; border: none; cursor: pointer;
+    font-size: 18px; font-weight: 700; color: #1a1a1a;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.2);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 1;
+    transition: transform .15s;
+  }
+  .modal-close:hover { transform: scale(1.1); }
 </style>
 </head>
 <body>
@@ -1387,11 +1440,73 @@ function Flow({ theme, initialScreen = 'edu' }) {
 
 // ─── App ─────────────────────────────────────────────────────────────────────
 
+const FLOW_SECTIONS = [
+  {
+    step: 'STEP 1', name: '진입 & 인증 플로우', sub: '학력 입력 → GKS 감지 → 서류 업로드 → 제출',
+    screens: [
+      { id: 'edu',       label: '학력·교육 정보 입력' },
+      { id: 'detect',    label: 'GKS 프리미엄 인증 안내' },
+      { id: 'upload',    label: '장학증명서 업로드' },
+      { id: 'confirm',   label: '정보 확인 · 검증 요청' },
+      { id: 'submitted', label: '제출 완료 · ETA 안내' },
+    ],
+  },
+  {
+    step: 'STEP 2', name: '대기 중 상태 확인', sub: "제출 후 1~2일 동안 '어디서 확인하지?' 해결",
+    screens: [
+      { id: 'pushSubmitted', label: '잠금화면 푸시 · 접수 완료' },
+      { id: 'home',          label: '홈 상단 상태 카드' },
+      { id: 'status',        label: '진행 상세 · 타임라인' },
+    ],
+  },
+  {
+    step: 'STEP 3-A', name: '승인 결과', sub: '뱃지 자동 노출 → 프로필/이력서 어필',
+    screens: [
+      { id: 'pushApproved', label: '잠금화면 푸시 · 승인' },
+      { id: 'verified',     label: 'GKS 프리미엄 뱃지 발급' },
+    ],
+  },
+  {
+    step: 'STEP 3-B', name: '반려 / 재제출', sub: '왜 안됐는지 명확하게 · 바로 다시 올리기',
+    screens: [
+      { id: 'pushRejected', label: '잠금화면 푸시 · 반려' },
+      { id: 'rejected',     label: '반려 사유 · 재제출' },
+    ],
+  },
+];
+
+function PhoneCard({ screenId, label, theme, onClick }) {
+  const wrapRef = React.useRef(null);
+  const [scale, setScale] = React.useState(1);
+
+  React.useLayoutEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const update = () => setScale(el.offsetWidth / 390);
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  return (
+    <div className="phone-card" onClick={onClick}>
+      <div className="phone-preview" ref={wrapRef}>
+        <div className="phone-preview-inner" style={{ transform: `scale(${scale})` }}>
+          <Flow theme={theme} initialScreen={screenId} />
+        </div>
+      </div>
+      <div className="phone-card-label">{label}</div>
+    </div>
+  );
+}
+
 function App() {
   const [themeKey, setThemeKey] = React.useState(() => {
     try { return localStorage.getItem('klik.theme') || 'ink'; } catch(e) { return 'ink'; }
   });
   const [panelOpen, setPanelOpen] = React.useState(false);
+  const [focused, setFocused] = React.useState(null);
 
   const theme = KLIK_THEMES[themeKey] || KLIK_THEMES.klik;
 
@@ -1400,79 +1515,54 @@ function App() {
     try { localStorage.setItem('klik.theme', k); } catch(e) {}
   };
 
-  const intro = (
-    <div style={{
-      padding: '32px 36px', background: '#f0eee9',
-      borderBottom: '1px solid rgba(0,0,0,0.07)',
-      fontFamily: '"Pretendard", system-ui',
-    }}>
-      <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: 1.8, color: '#8a6b2e', marginBottom: 10 }}>
-        KLiK × GKS · V1 · FULL FLOW
-      </div>
-      <div style={{ fontSize: 28, fontWeight: 800, letterSpacing: -0.8, color: '#1a1a1a', marginBottom: 6, lineHeight: 1.2 }}>
-        GKS 프리미엄 뱃지 — 학력 입력부터 뱃지 발급까지
-      </div>
-      <div style={{ fontSize: 14, color: '#4a4a4a', lineHeight: 1.6, maxWidth: 900 }}>
-        학력·교육 정보 입력 화면을 시작점으로, GKS 자동 감지 → 서류 업로드 → 제출 → 대기(푸시·홈 카드·진행 상세) → 결과(승인 / 반려·재제출)까지
-        전체 플로우를 담았어요. 각 프레임을 클릭해 상호작용할 수 있고, 더블클릭으로 풀스크린 포커스, 드래그로 순서 변경이 가능해요.
-      </div>
-    </div>
-  );
+  React.useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') setFocused(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   return (
     <div>
-      {intro}
-      <DesignCanvas>
-        <DCSection id="entry" title="1. 진입 & 인증 플로우" subtitle="학력 입력 → GKS 감지 → 서류 업로드 → 제출">
-          <DCArtboard id="edu" label="1. 학력·교육 정보 입력 (시작점)" width={390} height={780}>
-            <Flow theme={theme} initialScreen="edu" />
-          </DCArtboard>
-          <DCArtboard id="detect" label="2. GKS 프리미엄 인증 안내" width={390} height={780}>
-            <Flow theme={theme} initialScreen="detect" />
-          </DCArtboard>
-          <DCArtboard id="upload" label="3. 장학증명서 업로드" width={390} height={780}>
-            <Flow theme={theme} initialScreen="upload" />
-          </DCArtboard>
-          <DCArtboard id="confirm" label="4. 정보 확인 · 검증 요청" width={390} height={780}>
-            <Flow theme={theme} initialScreen="confirm" />
-          </DCArtboard>
-          <DCArtboard id="submitted" label="5. 제출 완료 · ETA 안내" width={390} height={780}>
-            <Flow theme={theme} initialScreen="submitted" />
-          </DCArtboard>
-        </DCSection>
+      <div className="flow-page">
+        <div className="flow-header">
+          <div className="eyebrow">KLiK × GKS · V1 · FULL FLOW</div>
+          <h1>GKS 프리미엄 뱃지 인증 플로우</h1>
+          <p>각 화면을 탭하면 인터랙티브 풀스크린으로 볼 수 있어요</p>
+        </div>
 
-        <DCSection id="wait" title="2. 대기 중 상태 확인" subtitle="제출 후 1~2일 동안 '어디서 확인하지?' 문제 해결">
-          <DCArtboard id="pushSubmitted" label="6. 잠금화면 푸시 · 접수 완료" width={390} height={780}>
-            <Flow theme={theme} initialScreen="pushSubmitted" />
-          </DCArtboard>
-          <DCArtboard id="home" label="7. 홈 상단 상태 카드 (재진입 즉시 노출)" width={390} height={780}>
-            <Flow theme={theme} initialScreen="home" />
-          </DCArtboard>
-          <DCArtboard id="status" label="8. 진행 상세 · 타임라인" width={390} height={780}>
-            <Flow theme={theme} initialScreen="status" />
-          </DCArtboard>
-        </DCSection>
+        {FLOW_SECTIONS.map((sec) => (
+          <div className="flow-section" key={sec.step}>
+            <div className="flow-section-title">
+              <span className="step">{sec.step}</span>
+              <span className="name">{sec.name}</span>
+              <span className="sub">{sec.sub}</span>
+            </div>
+            <div className="flow-grid">
+              {sec.screens.map((s) => (
+                <PhoneCard
+                  key={s.id}
+                  screenId={s.id}
+                  label={s.label}
+                  theme={theme}
+                  onClick={() => setFocused(s)}
+                />
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
 
-        <DCSection id="approved" title="3-A. 승인 결과" subtitle="뱃지 자동 노출 → 프로필/이력서 어필 완료">
-          <DCArtboard id="pushApproved" label="9. 잠금화면 푸시 · 승인" width={390} height={780}>
-            <Flow theme={theme} initialScreen="pushApproved" />
-          </DCArtboard>
-          <DCArtboard id="verified" label="10. GKS 프리미엄 뱃지 발급" width={390} height={780}>
-            <Flow theme={theme} initialScreen="verified" />
-          </DCArtboard>
-        </DCSection>
+      {/* Fullscreen modal */}
+      {focused && (
+        <div className="modal-overlay" onClick={() => setFocused(null)}>
+          <div className="modal-phone" style={{ width: 390, height: 780 }} onClick={e => e.stopPropagation()}>
+            <button className="modal-close" onClick={() => setFocused(null)}>✕</button>
+            <Flow theme={theme} initialScreen={focused.id} />
+          </div>
+        </div>
+      )}
 
-        <DCSection id="rejected" title="3-B. 반려 / 재제출" subtitle="왜 안됐는지 명확하게 · 바로 다시 올리기">
-          <DCArtboard id="pushRejected" label="9. 잠금화면 푸시 · 반려" width={390} height={780}>
-            <Flow theme={theme} initialScreen="pushRejected" />
-          </DCArtboard>
-          <DCArtboard id="rejectedScreen" label="10. 반려 사유 · 재제출" width={390} height={780}>
-            <Flow theme={theme} initialScreen="rejected" />
-          </DCArtboard>
-        </DCSection>
-      </DesignCanvas>
-
-      {/* Theme switcher FAB */}
+      {/* Theme FAB */}
       <button className="tweaks-fab" onClick={() => setPanelOpen(p => !p)} title="테마 변경">⚙</button>
       {panelOpen && (
         <div className="tweaks-panel">
@@ -1490,7 +1580,7 @@ function App() {
             ))}
           </div>
           <div style={{ fontSize: 11, color: '#8892A6', marginTop: 12, lineHeight: 1.5 }}>
-            KLiK 보라색 Primary <b>KLiK</b>, 블랙 프리미엄 <b>Ink</b>, 민트 트러스트 <b>Mint</b>
+            KLiK 보라색 <b>KLiK</b>, 블랙 프리미엄 <b>Ink</b>, 민트 트러스트 <b>Mint</b>
           </div>
         </div>
       )}
